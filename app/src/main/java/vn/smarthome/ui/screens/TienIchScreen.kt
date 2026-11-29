@@ -121,7 +121,7 @@ fun TienIchScreen(
             TienIchTabChip(
                 icon = Icons.Filled.SmartToy,
                 label = if (agActiveSummary != null) {
-                    "Token Antigravity · ${agActiveSummary.avg.roundToInt()}%"
+                    "Token Antigravity · G ${agActiveSummary.geminiWeekly.pct.roundToInt()}% · C ${agActiveSummary.claudeWeekly.pct.roundToInt()}%"
                 } else {
                     "Token Antigravity"
                 },

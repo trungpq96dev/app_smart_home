@@ -101,6 +101,8 @@ class AntigravityTest {
         assertTrue(summary.geminiFiveHour.disabled)
         assertEquals(0.0, summary.geminiFiveHour.pct, 0.001)
         assertEquals(20.0, summary.avg, 0.001)
+        assertEquals(30.0, summary.weeklyAvg, 0.001)
+        assertEquals(0.0, summary.weeklyMin, 0.001)
         assertTrue(summary.isLow)
         assertEquals("2026-11-29T12:00:00Z", summary.nearestFiveHourResetAt)
     }

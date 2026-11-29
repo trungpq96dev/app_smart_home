@@ -89,6 +89,8 @@ describe('Antigravity Business Rules (Client)', () => {
     expect(summary.geminiFiveHour.disabled).toBe(true);
     expect(summary.geminiFiveHour.pct).toBe(0);
     expect(summary.avg).toBe(20); // (0 + 0 + 60 + 20) / 4
+    expect(summary.weeklyAvg).toBe(30); // (0 + 60) / 2
+    expect(summary.weeklyMin).toBe(0);
     expect(summary.isLow).toBe(true);
     expect(summary.lowLabels).toContain('Gemini Tuần');
     expect(summary.lowLabels).toContain('Claude/GPT 5h');

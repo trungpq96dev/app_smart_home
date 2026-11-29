@@ -179,7 +179,8 @@ function QuotaRow({
 
 export interface AntigravitySummaryBadge {
   count: number;
-  activeAvg: number | null;
+  geminiWeekly: number | null;
+  claudeWeekly: number | null;
   isLow: boolean;
 }
 
@@ -248,7 +249,8 @@ export function AntigravityPanel({
   useEffect(() => {
     onSummaryChange?.({
       count: accounts.length,
-      activeAvg: summary ? summary.avg : null,
+      geminiWeekly: summary ? summary.geminiWeekly.pct : null,
+      claudeWeekly: summary ? summary.claudeWeekly.pct : null,
       isLow: summary ? summary.isLow : false,
     });
   }, [accounts.length, summary, onSummaryChange]);
@@ -360,7 +362,10 @@ export function AntigravityPanel({
               'warning',
             );
           } else if (!silent) {
-            showToast(`Đã cập nhật ${merged.name}: TB ${nextSum.avg}%`, 'success');
+            showToast(
+              `Đã cập nhật ${merged.name}: Tuần G ${nextSum.geminiWeekly.pct}% · C ${nextSum.claudeWeekly.pct}%`,
+              'success',
+            );
           }
         } else if (!silent) {
           showToast(`Đã đồng bộ ${merged.name} (không có thay đổi mới).`, 'info');
@@ -604,7 +609,11 @@ export function AntigravityPanel({
             {accounts.map((acc) => {
               const s = computeEffectiveSummary(acc.quotaLimits, settings.alertThreshold, nowMs);
               const selected = activeAccount?.id === acc.id;
-              const pillColor = quotaStatusColor(s.avg, false, settings.alertThreshold);
+              const dotColor = s.isLow
+                ? SH.Red
+                : quotaStatusColor(s.weeklyMin, false, settings.alertThreshold);
+              const gwColor = quotaStatusColor(s.geminiWeekly.pct, s.geminiWeekly.disabled, settings.alertThreshold);
+              const cwColor = quotaStatusColor(s.claudeWeekly.pct, s.claudeWeekly.disabled, settings.alertThreshold);
               return (
                 <button
                   key={acc.id}
@@ -617,10 +626,12 @@ export function AntigravityPanel({
                     color: selected ? SH.Text : SH.TextSecondary,
                   }}
                 >
-                  <Dot color={pillColor} size={6} />
+                  <Dot color={dotColor} size={6} />
                   <span className="max-w-[130px] truncate">{acc.name}</span>
-                  <span className="font-mono-num text-[11px] font-bold" style={{ color: pillColor }}>
-                    {Math.round(s.avg)}%
+                  <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-bold">
+                    <span style={{ color: gwColor }}>G {Math.round(s.geminiWeekly.pct)}%</span>
+                    <span className="text-[#475569]">·</span>
+                    <span style={{ color: cwColor }}>C {Math.round(s.claudeWeekly.pct)}%</span>
                   </span>
                 </button>
               );
@@ -838,14 +849,38 @@ export function AntigravityPanel({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-right">
-                  <div className="text-[11px] text-[#8A9BB8]">Trung bình còn lại</div>
-                  <div
-                    className="font-mono-num text-2xl font-extrabold leading-tight"
-                    style={{ color: quotaStatusColor(summary.avg, false, settings.alertThreshold) }}
-                  >
-                    {summary.avg}%
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex items-center gap-2 rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-1.5">
+                  <div className="text-right">
+                    <div className="text-[10px] font-semibold text-[#22D3EE]">Gemini Tuần</div>
+                    <div
+                      className="font-mono-num text-xl font-extrabold leading-tight"
+                      style={{
+                        color: quotaStatusColor(
+                          summary.geminiWeekly.pct,
+                          summary.geminiWeekly.disabled,
+                          settings.alertThreshold,
+                        ),
+                      }}
+                    >
+                      {summary.geminiWeekly.pct}%
+                    </div>
+                  </div>
+                  <div className="h-7 w-px bg-[#253459]" />
+                  <div className="text-right">
+                    <div className="text-[10px] font-semibold text-[#A78BFA]">Claude/GPT Tuần</div>
+                    <div
+                      className="font-mono-num text-xl font-extrabold leading-tight"
+                      style={{
+                        color: quotaStatusColor(
+                          summary.claudeWeekly.pct,
+                          summary.claudeWeekly.disabled,
+                          settings.alertThreshold,
+                        ),
+                      }}
+                    >
+                      {summary.claudeWeekly.pct}%
+                    </div>
                   </div>
                 </div>
                 <button
@@ -859,51 +894,66 @@ export function AntigravityPanel({
               </div>
             </div>
 
-            {/* 0% - 100% Scale Bar with 25/50/75 ticks */}
-            <div className="mt-3 space-y-1">
-              <div className="relative h-3 w-full overflow-hidden rounded-full bg-[#0E1627] border border-[#253459]">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, summary.avg))}%`,
-                    backgroundColor: quotaStatusColor(summary.avg, false, settings.alertThreshold),
-                  }}
-                />
-                {[25, 50, 75].map((tick) => (
-                  <div
-                    key={tick}
-                    className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#253459]/90"
-                    style={{ left: `${tick}%` }}
-                  />
-                ))}
-              </div>
-              <div className="flex justify-between font-mono-num text-[10px] text-[#64748B]">
-                <span>0%</span>
-                <span>25%</span>
-                <span>50%</span>
-                <span>75%</span>
-                <span>100%</span>
-              </div>
-            </div>
-
-            {/* Quick 4-item summary strip */}
-            <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* Dual Weekly 0% - 100% Scale Bars with 25/50/75 ticks */}
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
-                { label: 'Gemini Tuần', b: summary.geminiWeekly },
-                { label: 'Gemini 5 Giờ', b: summary.geminiFiveHour },
-                { label: 'Claude/GPT Tuần', b: summary.claudeWeekly },
-                { label: 'Claude/GPT 5 Giờ', b: summary.claudeFiveHour },
-              ].map((item) => {
-                const c = quotaStatusColor(item.b.pct, item.b.disabled, settings.alertThreshold);
+                {
+                  label: 'Gemini Tuần',
+                  accent: SH.Cyan,
+                  bucket: summary.geminiWeekly,
+                  fiveHour: summary.geminiFiveHour,
+                },
+                {
+                  label: 'Claude & GPT Tuần',
+                  accent: SH.Purple,
+                  bucket: summary.claudeWeekly,
+                  fiveHour: summary.claudeFiveHour,
+                },
+              ].map((row) => {
+                const c = quotaStatusColor(row.bucket.pct, row.bucket.disabled, settings.alertThreshold);
+                const c5 = quotaStatusColor(row.fiveHour.pct, row.fiveHour.disabled, settings.alertThreshold);
                 return (
                   <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-xl border border-[#253459] bg-[#0E1627] px-2.5 py-1.5"
+                    key={row.label}
+                    className="rounded-xl border border-[#253459] bg-[#0E1627] p-2.5 space-y-1.5"
                   >
-                    <span className="text-[11px] text-[#94A3B8] truncate">{item.label}</span>
-                    <span className="font-mono-num text-xs font-bold" style={{ color: c }}>
-                      {item.b.disabled ? 'Khóa' : `${item.b.pct}%`}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#E6EDF7]">{row.label}</span>
+                      <span className="inline-flex items-center gap-2 font-mono-num">
+                        <span className="text-[11px] text-[#8A9BB8]">
+                          5h:{' '}
+                          <strong style={{ color: c5 }}>
+                            {row.fiveHour.disabled ? 'Khóa' : `${row.fiveHour.pct}%`}
+                          </strong>
+                        </span>
+                        <span className="font-bold" style={{ color: c }}>
+                          {row.bucket.pct}%
+                        </span>
+                      </span>
+                    </div>
+                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#16213A] border border-[#253459]">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, row.bucket.pct))}%`,
+                          backgroundColor: c,
+                        }}
+                      />
+                      {[25, 50, 75].map((tick) => (
+                        <div
+                          key={tick}
+                          className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#253459]/90"
+                          style={{ left: `${tick}%` }}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex justify-between font-mono-num text-[10px] text-[#64748B]">
+                      <span>0%</span>
+                      <span>25%</span>
+                      <span>50%</span>
+                      <span>75%</span>
+                      <span>100%</span>
+                    </div>
                   </div>
                 );
               })}
@@ -1022,9 +1072,9 @@ export function AntigravityPanel({
                       {new Date(h.at).toLocaleString('vi-VN')}
                     </span>
                     <div className="flex items-center gap-2.5 font-mono-num">
-                      <span className="text-[#22D3EE]">G: {h.geminiWeekly}%/{h.gemini5h}%</span>
-                      <span className="text-[#A78BFA]">C: {h.claudeWeekly}%/{h.claude5h}%</span>
-                      <span className="font-bold text-[#E6EDF7]">TB {h.avg}%</span>
+                      <span className="text-[#22D3EE]">Tuần G: {h.geminiWeekly}%</span>
+                      <span className="text-[#A78BFA]">C: {h.claudeWeekly}%</span>
+                      <span className="text-[#94A3B8]">5h: {h.gemini5h}%/{h.claude5h}%</span>
                     </div>
                   </div>
                 ))}

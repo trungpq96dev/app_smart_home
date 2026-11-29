@@ -91,6 +91,8 @@ export interface EffectiveQuotaSummary {
   claudeWeekly: EffectiveBucket;
   claudeFiveHour: EffectiveBucket;
   avg: number;
+  weeklyAvg: number;
+  weeklyMin: number;
   nearestFiveHourResetAt: string | null;
   isLow: boolean;
   lowLabels: string[];
@@ -182,6 +184,8 @@ export function computeEffectiveSummary(
   const avg = round2(
     (geminiWeekly.pct + geminiFiveHour.pct + claudeWeekly.pct + claudeFiveHour.pct) / 4,
   );
+  const weeklyAvg = round2((geminiWeekly.pct + claudeWeekly.pct) / 2);
+  const weeklyMin = round2(Math.min(geminiWeekly.pct, claudeWeekly.pct));
 
   // Nearest 5h resetAt
   const candidates: Array<{ iso: string; ms: number }> = [];
@@ -208,6 +212,8 @@ export function computeEffectiveSummary(
     claudeWeekly,
     claudeFiveHour,
     avg,
+    weeklyAvg,
+    weeklyMin,
     nearestFiveHourResetAt,
     isLow: lowLabels.length > 0,
     lowLabels,

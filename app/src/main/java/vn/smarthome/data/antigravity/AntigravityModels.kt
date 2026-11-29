@@ -106,6 +106,8 @@ data class EffectiveQuotaSummary(
     val claudeWeekly: EffectiveBucket,
     val claudeFiveHour: EffectiveBucket,
     val avg: Double,
+    val weeklyAvg: Double,
+    val weeklyMin: Double,
     val nearestFiveHourResetAt: String?,
     val isLow: Boolean,
     val lowLabels: List<String>,
@@ -186,6 +188,8 @@ object AntigravityLogic {
         val cw = resolveEffectiveBucket(limits.claudeGpt.weekly, nowMs = nowMs)
         val c5 = resolveEffectiveBucket(limits.claudeGpt.fiveHour, weeklyPct = cw.pct, nowMs = nowMs)
         val avg = round2((gw.pct + g5.pct + cw.pct + c5.pct) / 4.0)
+        val weeklyAvg = round2((gw.pct + cw.pct) / 2.0)
+        val weeklyMin = round2(minOf(gw.pct, cw.pct))
 
         val nearest5h = listOf(g5, c5)
             .filter { !it.disabled && it.resetAt != null }
@@ -206,6 +210,8 @@ object AntigravityLogic {
             claudeWeekly = cw,
             claudeFiveHour = c5,
             avg = avg,
+            weeklyAvg = weeklyAvg,
+            weeklyMin = weeklyMin,
             nearestFiveHourResetAt = nearest5h,
             isLow = lowLabels.isNotEmpty(),
             lowLabels = lowLabels,

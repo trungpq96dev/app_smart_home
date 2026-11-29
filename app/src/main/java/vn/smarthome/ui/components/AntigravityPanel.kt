@@ -189,7 +189,7 @@ fun AntigravityPanel(
                                     "Cảnh báo Antigravity (${merged.name}): ${nextSum.lowLabels.joinToString(", ")} ≤ ${settings.alertThreshold}%",
                                 )
                                 !silent -> onNotice(
-                                    "Đã cập nhật ${merged.name}: TB ${AntigravityLogic.formatPct(nextSum.avg)}",
+                                    "Đã cập nhật ${merged.name}: Tuần G ${AntigravityLogic.formatPct(nextSum.geminiWeekly.pct)} · C ${AntigravityLogic.formatPct(nextSum.claudeWeekly.pct)}",
                                 )
                             }
                         } else if (!silent) {
@@ -237,7 +237,9 @@ fun AntigravityPanel(
                     accounts.forEach { acc ->
                         val s = AntigravityLogic.computeSummary(acc.quotaLimits, settings.alertThreshold, nowMs)
                         val selected = activeAccount?.id == acc.id
-                        val c = quotaStatusColor(s.avg, false, settings.alertThreshold)
+                        val dotColor = if (s.isLow) SH.Red else quotaStatusColor(s.weeklyMin, false, settings.alertThreshold)
+                        val gwColor = quotaStatusColor(s.geminiWeekly.pct, s.geminiWeekly.disabled, settings.alertThreshold)
+                        val cwColor = quotaStatusColor(s.claudeWeekly.pct, s.claudeWeekly.disabled, settings.alertThreshold)
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -250,9 +252,9 @@ fun AntigravityPanel(
                                 .clickable { scope.launch { store.saveActiveId(acc.id) } }
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Dot(c, 6.dp)
+                            Dot(dotColor, 6.dp)
                             Text(
                                 acc.name,
                                 style = SHType.Label,
@@ -261,9 +263,16 @@ fun AntigravityPanel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "${s.avg.roundToInt()}%",
+                                "G ${s.geminiWeekly.pct.roundToInt()}%",
                                 style = SHType.Label.copy(fontWeight = FontWeight.Bold),
-                                color = c,
+                                color = gwColor,
+                                maxLines = 1,
+                            )
+                            Text("·", style = SHType.Label, color = SH.TextOff)
+                            Text(
+                                "C ${s.claudeWeekly.pct.roundToInt()}%",
+                                style = SHType.Label.copy(fontWeight = FontWeight.Bold),
+                                color = cwColor,
                                 maxLines = 1,
                             )
                         }
@@ -449,8 +458,11 @@ fun AntigravityPanel(
                 }
             }
 
-            // ---- Hero Card: TB tong + thanh 0..100% chia vach 25/50/75 ----
-            val avgColor = quotaStatusColor(summary.avg, false, settings.alertThreshold)
+            // ---- Hero Card: 2 moc Tuan doc lap (Gemini & Claude/GPT) + thanh 0..100% chia vach ----
+            val gwColor = quotaStatusColor(summary.geminiWeekly.pct, summary.geminiWeekly.disabled, settings.alertThreshold)
+            val cwColor = quotaStatusColor(summary.claudeWeekly.pct, summary.claudeWeekly.disabled, settings.alertThreshold)
+            val g5Color = quotaStatusColor(summary.geminiFiveHour.pct, summary.geminiFiveHour.disabled, settings.alertThreshold)
+            val c5Color = quotaStatusColor(summary.claudeFiveHour.pct, summary.claudeFiveHour.disabled, settings.alertThreshold)
             SmartCard(
                 borderColor = if (summary.isLow) SH.Red.tint(0.6f) else SH.Border,
                 padding = 12.dp,
@@ -499,14 +511,34 @@ fun AntigravityPanel(
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("TB còn lại", style = SHType.Caption, color = SH.TextDim)
-                        Text(
-                            AntigravityLogic.formatPct(summary.avg),
-                            style = SHType.ValueBig.copy(fontSize = 26.sp),
-                            color = avgColor,
-                            maxLines = 1,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SH.Card2)
+                            .border(Dim.BorderWidth, SH.Border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Gemini Tuần", style = SHType.Caption, color = SH.Cyan)
+                            Text(
+                                AntigravityLogic.formatPct(summary.geminiWeekly.pct),
+                                style = SHType.Value.copy(fontSize = 20.sp),
+                                color = gwColor,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(Modifier.width(1.dp).height(26.dp).background(SH.Border))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Claude/GPT Tuần", style = SHType.Caption, color = SH.Purple)
+                            Text(
+                                AntigravityLogic.formatPct(summary.claudeWeekly.pct),
+                                style = SHType.Value.copy(fontSize = 20.sp),
+                                color = cwColor,
+                                maxLines = 1,
+                            )
+                        }
                     }
 
                     RoundIconButton(
@@ -525,8 +557,28 @@ fun AntigravityPanel(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Thanh 0..100% chia vach 25 / 50 / 75%
-                ScaleBarWithTicks(pct = summary.avg, color = avgColor)
+                // 2 thanh Tuan song song 0..100% chia vach 25 / 50 / 75%
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
+                ) {
+                    WeeklyHeroBar(
+                        label = "Gemini Tuần",
+                        weeklyPct = summary.geminiWeekly.pct,
+                        weeklyColor = gwColor,
+                        fiveHourText = if (summary.geminiFiveHour.disabled) "Khóa" else AntigravityLogic.formatPct(summary.geminiFiveHour.pct),
+                        fiveHourColor = g5Color,
+                        modifier = Modifier.weight(1f),
+                    )
+                    WeeklyHeroBar(
+                        label = "Claude & GPT Tuần",
+                        weeklyPct = summary.claudeWeekly.pct,
+                        weeklyColor = cwColor,
+                        fiveHourText = if (summary.claudeFiveHour.disabled) "Khóa" else AntigravityLogic.formatPct(summary.claudeFiveHour.pct),
+                        fiveHourColor = c5Color,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             // ---- 2 nhom mo hinh: Gemini (trai) & Claude/GPT (phai) ----
@@ -657,7 +709,7 @@ fun AntigravityPanel(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "G: ${h.geminiWeekly.roundToInt()}%/${h.gemini5h.roundToInt()}%  ·  C: ${h.claudeWeekly.roundToInt()}%/${h.claude5h.roundToInt()}%  ·  TB ${AntigravityLogic.formatPct(h.avg)}",
+                                "Tuần G: ${h.geminiWeekly.roundToInt()}% · C: ${h.claudeWeekly.roundToInt()}%  |  5h: ${h.gemini5h.roundToInt()}%/${h.claude5h.roundToInt()}%",
                                 style = SHType.Label,
                                 color = SH.Text,
                                 maxLines = 1,
@@ -803,6 +855,41 @@ private fun SmallActionChip(
         if (label != null) {
             Text(label, style = SHType.Label, color = color, maxLines = 1)
         }
+    }
+}
+
+@Composable
+private fun WeeklyHeroBar(
+    label: String,
+    weeklyPct: Double,
+    weeklyColor: Color,
+    fiveHourText: String,
+    fiveHourColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(SH.Card2)
+            .border(Dim.BorderWidth, SH.Border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(label, style = SHType.Label, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f))
+            Text("5h: $fiveHourText", style = SHType.Caption, color = fiveHourColor, maxLines = 1)
+            Text(
+                AntigravityLogic.formatPct(weeklyPct),
+                style = SHType.Label.copy(fontWeight = FontWeight.Bold),
+                color = weeklyColor,
+                maxLines = 1,
+            )
+        }
+        ScaleBarWithTicks(pct = weeklyPct, color = weeklyColor)
     }
 }
 

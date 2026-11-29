@@ -27,10 +27,15 @@ export function TienIchScreen() {
     const accounts = loadAntigravityAccounts();
     const savedId = loadActiveAntigravityId();
     const active = accounts.find((a) => a.id === savedId) ?? accounts[0] ?? null;
-    if (!active) return { count: 0, activeAvg: null, isLow: false };
+    if (!active) return { count: 0, geminiWeekly: null, claudeWeekly: null, isLow: false };
     const settings = loadAntigravitySettings();
     const s = computeEffectiveSummary(active.quotaLimits, settings.alertThreshold);
-    return { count: accounts.length, activeAvg: s.avg, isLow: s.isLow };
+    return {
+      count: accounts.length,
+      geminiWeekly: s.geminiWeekly.pct,
+      claudeWeekly: s.claudeWeekly.pct,
+      isLow: s.isLow,
+    };
   });
 
   const today = useMemo(() => new Date(), []);
@@ -180,8 +185,8 @@ export function TienIchScreen() {
           />
           <ChoiceChip
             label={
-              agBadge.activeAvg !== null
-                ? `Token Antigravity · ${Math.round(agBadge.activeAvg)}%`
+              agBadge.geminiWeekly !== null && agBadge.claudeWeekly !== null
+                ? `Token Antigravity · G ${Math.round(agBadge.geminiWeekly)}% · C ${Math.round(agBadge.claudeWeekly)}%`
                 : 'Token Antigravity'
             }
             icon={<Bot size={14} />}
