@@ -11,6 +11,9 @@ services:
     env_file:
       - .env
 
+    volumes:
+      - wifi_data:/data
+
     # Bridge mac dinh du: container goi ra router LAN (192.168.0.1) va
     # Mosquitto LAN (192.168.0.50) deu qua host routing. Khong mo cong vao.
 
@@ -25,3 +28,6 @@ services:
       options:
         max-size: "2m"
         max-file: "3"
+
+volumes:
+  wifi_data:

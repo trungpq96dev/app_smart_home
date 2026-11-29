@@ -6,8 +6,7 @@ import {
   isCoreProtectedContainer,
   validateDockerControlInput,
 } from '../server/dockerControlProxy.js';
-import { DemoData } from '../client/src/data/demoData.js';
-import { gopServer, ServerTopic } from '../client/src/data/server.js';
+import { createEmptyServerState, gopServer, ServerTopic } from '../client/src/data/server.js';
 
 describe('dockerControlProxy security & policy', () => {
   it('chan cung 3 container loi mosquitto, server-collector, smarthome-web va bien the', () => {
@@ -138,8 +137,17 @@ describe('dockerControlProxy security & policy', () => {
 });
 
 describe('gopServer parses per-container CPU%, RAM MB and protection flags', () => {
-  it('doc cpu_percent, mem_mb, mem_limit_mb, protected va controllable tu server/docker', () => {
-    const initial = DemoData.initialServerState();
+  it('doc cpu_percent, mem_mb, mem_limit_mb, protected va controllable tu server/docker ma khong lan so gia', () => {
+    const initial = createEmptyServerState();
+    expect(initial.isRealData).toBe(false);
+    expect(initial.hasInfo).toBe(false);
+    expect(initial.hasMetric).toBe(false);
+    expect(initial.containers).toHaveLength(0);
+    expect(initial.temps).toHaveLength(0);
+    expect(initial.days).toHaveLength(0);
+    expect(initial.metric.cpuTempC).toBeNull();
+    expect(initial.power.cpuPackageW).toBeNull();
+
     const payload = JSON.stringify([
       {
         name: 'mosquitto',
@@ -168,6 +176,10 @@ describe('gopServer parses per-container CPU%, RAM MB and protection flags', () 
     ]);
 
     const next = gopServer(initial, ServerTopic.DOCKER, payload);
+    expect(next.hasInfo).toBe(false);
+    expect(next.hasMetric).toBe(false);
+    expect(next.temps).toHaveLength(0);
+    expect(next.days).toHaveLength(0);
     expect(next.isRealData).toBe(true);
     expect(next.containers).toHaveLength(2);
     expect(next.containers[0]).toMatchObject({

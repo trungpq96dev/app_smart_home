@@ -3,7 +3,6 @@ package vn.smarthome.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,35 +24,21 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Laptop
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.ShieldMoon
 import androidx.compose.material.icons.filled.SignalWifi4Bar
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Tablet
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -74,20 +58,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import vn.smarthome.data.wifi.ChannelNoise
 import vn.smarthome.data.wifi.ConnectionLog
 import vn.smarthome.data.wifi.SecuritySetting
-import vn.smarthome.data.wifi.StatsDataset
-import vn.smarthome.data.wifi.UnknownDevice
 import vn.smarthome.data.wifi.WifiDevice
 import vn.smarthome.data.wifi.WifiState
 import vn.smarthome.ui.components.BarChart
-import vn.smarthome.ui.components.DemoBadge
 import vn.smarthome.ui.components.Dot
 import vn.smarthome.ui.components.IconBadge
 import vn.smarthome.ui.components.SmartCard
@@ -100,7 +81,10 @@ import vn.smarthome.ui.theme.SHType
 import vn.smarthome.ui.theme.tint
 
 /**
- * Man quan ly WiFi chi tiet voi 5 tab:
+ * Man quan ly WiFi & Router — 100% DU LIEU THAT (MQTT wifi/# + RSSI may tinh bang).
+ * Khong nap so mau tu DemoData; muc nao router khong cap thi hien "—" hoac noi ro.
+ *
+ * 5 tab:
  *   0 - Tong quan
  *   1 - Thiet bi ket noi
  *   2 - Thong ke su dung
@@ -111,7 +95,14 @@ import vn.smarthome.ui.theme.tint
 fun WifiScreen(
     wifi: WifiState = WifiState(),
     onBack: () -> Unit,
+    onScan: () -> Unit = {},
     onReboot: () -> Unit = {},
+    onToggleTrusted: (String) -> Unit = {},
+    onAllowMac: (String) -> Unit = {},
+    onDismissUnknown: (String) -> Unit = {},
+    onToggleSecurity: (String) -> Unit = {},
+    onClearLogs: () -> Unit = {},
+    onNotice: (String) -> Unit = {},
     onYeuCauPinAdmin: (String, () -> Unit) -> Unit = { _, fn -> fn() },
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -122,17 +113,26 @@ fun WifiScreen(
         // ---- Top bar ----
         TopBar(title = "", onBack = onBack) {
             if (!wifi.isRealData) {
-                DemoBadge()
+                StatusPill(
+                    if (wifi.trangThai == "loi") "Lỗi đọc Router" else "Chưa có dữ liệu",
+                    if (wifi.trangThai == "loi") SH.Red else SH.Amber,
+                )
+            } else {
+                val online = wifi.info.isConnected
+                StatusPill(if (online) "Đã kết nối" else "Mất kết nối", if (online) SH.Green else SH.Red)
                 Spacer(Modifier.width(6.dp))
+                Text(
+                    "SSID: ${wifi.info.ssid.ifBlank { "—" }}  |  Bảo mật: ${wifi.info.security.ifBlank { "—" }}",
+                    style = SHType.Caption,
+                    color = SH.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!wifi.capNhat.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("Cập nhật: ${wifi.capNhat}", style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+                }
             }
-            val online = wifi.info.isConnected
-            StatusPill(if (online) "Đã kết nối" else "Mất kết nối", if (online) SH.Green else SH.Red)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "SSID: ${wifi.info.ssid}  |  Bảo mật: ${wifi.info.security}",
-                style = SHType.Caption, color = SH.TextDim, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
 
         // Tieu de phu ngay duoi TopBar
@@ -143,9 +143,13 @@ fun WifiScreen(
             IconBadge(Icons.Filled.Wifi, SH.Purple, size = 34.dp, iconSize = 19.dp)
             Spacer(Modifier.width(8.dp))
             Text("WiFi gia đình", style = SHType.PageTitle, color = SH.Text, maxLines = 1)
+            if (wifi.isRealData && wifi.info.model.isNotBlank()) {
+                Spacer(Modifier.width(8.dp))
+                StatusPill(wifi.info.model, SH.Blue, showDot = false)
+            }
             if (daBamReboot) {
                 Spacer(Modifier.width(10.dp))
-                StatusPill("Đã gửi lệnh khởi động lại modem...", SH.Amber)
+                StatusPill("Đã gửi lệnh khởi động lại router...", SH.Amber)
             }
         }
 
@@ -183,25 +187,40 @@ fun WifiScreen(
                 when (selectedTab) {
                     0 -> TongQuanContent(
                         wifi = wifi,
+                        onOpenDevices = { selectedTab = 1 },
+                        onOpenSecurity = { selectedTab = 3 },
+                        onScanClick = onScan,
                         onRebootClick = {
                             onYeuCauPinAdmin("Khởi động lại Router WiFi") {
                                 daBamReboot = true
                                 onReboot()
                             }
                         },
+                        onNotice = onNotice,
                     )
-                    1 -> ThietBiKetNoiContent(wifi = wifi)
+                    1 -> ThietBiKetNoiContent(
+                        wifi = wifi,
+                        onToggleTrusted = onToggleTrusted,
+                    )
                     2 -> ThongKeSuDungContent(wifi = wifi)
-                    3 -> BaoMatContent(wifi = wifi)
+                    3 -> BaoMatContent(
+                        wifi = wifi,
+                        onScanClick = onScan,
+                        onAllowMac = onAllowMac,
+                        onDismissUnknown = onDismissUnknown,
+                        onToggleTrusted = onToggleTrusted,
+                        onToggleSecurity = onToggleSecurity,
+                        onClearLogs = onClearLogs,
+                    )
                     4 -> QuanLyNangCaoContent(
                         wifi = wifi,
+                        onScanClick = onScan,
                         onRebootClick = {
                             onYeuCauPinAdmin("Khởi động lại Router WiFi") {
                                 daBamReboot = true
                                 onReboot()
                             }
                         },
-                        onYeuCauPinAdmin = onYeuCauPinAdmin,
                     )
                 }
             }
@@ -216,155 +235,320 @@ fun WifiScreen(
 @Composable
 private fun ColumnScope.TongQuanContent(
     wifi: WifiState,
+    onOpenDevices: () -> Unit,
+    onOpenSecurity: () -> Unit,
+    onScanClick: () -> Unit,
     onRebootClick: () -> Unit,
+    onNotice: (String) -> Unit,
 ) {
-    // ---- Hang 1: 4 stat tile ----
+    val clipboard = LocalClipboardManager.current
+
+    // ---- Hang 1: 4 stat tile (100% so that, thieu thi hien "—") ----
     Row(
-        Modifier.fillMaxWidth().height(80.dp),
+        Modifier.fillMaxWidth().height(84.dp),
         horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
+        // 1. Tin hieu WiFi do truc tiep tren may tinh bang Android
+        val sig = wifi.effectiveSignalDbm
+        val sigColor = when {
+            sig == null -> SH.TextOff
+            sig >= -67 -> SH.Green
+            sig >= -79 -> SH.Amber
+            else -> SH.Red
+        }
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                IconBadge(Icons.Filled.Wifi, SH.Purple, size = 26.dp, iconSize = 15.dp)
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(wifi.info.signalDbm.toString(), style = SHType.Value, color = SH.Text, maxLines = 1)
-                    Text("dBm", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
-                }
-                Text("Chất lượng tín hiệu", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                IconBadge(Icons.Filled.Wifi, SH.Purple, size = 24.dp, iconSize = 14.dp)
                 Spacer(Modifier.height(2.dp))
-                StatusPill(wifi.info.signalLabel, SH.Green)
-            }
-        }
-        SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                IconBadge(Icons.Filled.ArrowDownward, SH.Blue, size = 26.dp, iconSize = 15.dp)
-                Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(wifi.info.downloadMbps.toString(), style = SHType.Value, color = SH.Text, maxLines = 1)
-                    Text("Mb/s", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                    Text(sig?.toString() ?: "—", style = SHType.Value, color = SH.Text, maxLines = 1)
+                    if (sig != null) {
+                        Text("dBm", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                    }
                 }
-                Text("Tốc độ tải xuống", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                Text("Tín hiệu (Tablet)", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                StatusPill(
+                    if (sig != null) wifi.effectiveSignalLabel else "Chưa đo",
+                    sigColor,
+                )
             }
         }
+
+        // 2. Tai xuong WAN (neu router ho tro byte counter) hoac Link speed cua tablet
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                IconBadge(Icons.Filled.ArrowUpward, SH.Green, size = 26.dp, iconSize = 15.dp)
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(wifi.info.uploadMbps.toString(), style = SHType.Value, color = SH.Text, maxLines = 1)
-                    Text("Mb/s", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                IconBadge(Icons.Filled.ArrowDownward, SH.Blue, size = 24.dp, iconSize = 14.dp)
+                Spacer(Modifier.height(2.dp))
+                val dl = wifi.info.downloadMbps
+                if (dl != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("%.1f".format(dl), style = SHType.Value, color = SH.Text, maxLines = 1)
+                        Text("Mb/s", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                    }
+                    Text("Tốc độ tải xuống", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                } else {
+                    val link = wifi.tabletSignal.linkSpeedMbps
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(link?.toString() ?: "—", style = SHType.Value, color = SH.Text, maxLines = 1)
+                        if (link != null) {
+                            Text("Mb/s", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                        }
+                    }
+                    Text(
+                        if (link != null) "Link WiFi (Tablet)" else "Tải xuống WAN",
+                        style = SHType.Caption, color = SH.TextDim, maxLines = 1,
+                    )
+                    if (link == null && wifi.isRealData) {
+                        Text("Router không báo", style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+                    }
                 }
-                Text("Tốc độ tải lên", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
             }
         }
+
+        // 3. Tai len WAN (chi hien so khi router bao, khong bia)
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                IconBadge(Icons.Filled.People, SH.Purple, size = 26.dp, iconSize = 15.dp)
-                Spacer(Modifier.height(3.dp))
-                Text(wifi.devices.size.toString(), style = SHType.Value, color = SH.Text, maxLines = 1)
-                Text("Thiết bị kết nối", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                IconBadge(Icons.Filled.ArrowUpward, SH.Green, size = 24.dp, iconSize = 14.dp)
+                Spacer(Modifier.height(2.dp))
+                val ul = wifi.info.uploadMbps
+                if (ul != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("%.1f".format(ul), style = SHType.Value, color = SH.Text, maxLines = 1)
+                        Text("Mb/s", style = SHType.Label, color = SH.TextDim, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
+                    }
+                    Text("Tốc độ tải lên", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                } else {
+                    Text(
+                        if (wifi.isRealData) "${wifi.info.uptimeDays}d ${wifi.info.uptimeHours}h" else "—",
+                        style = SHType.Value,
+                        color = SH.Text,
+                        maxLines = 1,
+                    )
+                    Text("Thời gian chạy Router", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                }
+            }
+        }
+
+        // 4. Thiet bi ket noi that
+        val onlineCount = wifi.devices.count { it.isOnline && !it.blocked }
+        SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                IconBadge(Icons.Filled.People, SH.Purple, size = 24.dp, iconSize = 14.dp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (wifi.isRealData) "$onlineCount/${wifi.devices.size}" else "—",
+                    style = SHType.Value,
+                    color = SH.Text,
+                    maxLines = 1,
+                )
+                Text("Thiết bị Online", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
             }
         }
     }
 
     Spacer(Modifier.height(Dim.CardGap))
 
-    // ---- Hang 2: Bieu do su dung mang ----
+    // ---- Hang 2: Bieu do 24h THAT (luu luong neu router cap, hoac so thiet bi online 24h) ----
     SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 10.dp) {
+        val hasTraffic = wifi.hasTrafficStats && wifi.usageChart24h.isNotEmpty()
+        val hasOnlineHistory = wifi.onlineHistory24h.any { it > 0 }
+
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.BarChart, null, tint = SH.TextDim, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
-            Text("Biểu đồ sử dụng mạng (24h)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            Text(
+                when {
+                    hasTraffic -> "Biểu đồ lưu lượng WAN (24 giờ qua, MB)"
+                    hasOnlineHistory -> "Biểu đồ thiết bị kết nối (24 giờ qua)"
+                    else -> "Biểu đồ hoạt động mạng (24h)"
+                },
+                style = SHType.CardTitle,
+                color = SH.Text,
+                maxLines = 1,
+            )
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(SH.Blue, 6.dp)
-                Spacer(Modifier.width(3.dp))
-                Text("Tải xuống", style = SHType.Caption, color = SH.TextDim)
-                Spacer(Modifier.width(8.dp))
-                Dot(SH.Green, 6.dp)
-                Spacer(Modifier.width(3.dp))
-                Text("Tải lên", style = SHType.Caption, color = SH.TextDim)
+            if (hasTraffic) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Dot(SH.Blue, 6.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Tổng MB/giờ", style = SHType.Caption, color = SH.TextDim)
+                }
+            } else if (hasOnlineHistory) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Dot(SH.Teal, 6.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Số thiết bị online", style = SHType.Caption, color = SH.TextDim)
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
-        val chartData = if (wifi.usageChart24h.isNotEmpty()) wifi.usageChart24h else List(24) { 1f }
-        BarChart(
-            values = chartData,
-            labels = List(chartData.size) { i -> if (i % 4 == 0) "%02d:00".format(i) else "" },
-            color = SH.Blue,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
+
+        when {
+            hasTraffic -> {
+                BarChart(
+                    values = wifi.usageChart24h,
+                    labels = List(wifi.usageChart24h.size) { i -> if (i % 4 == 0) "%02d:00".format(i) else "" },
+                    color = SH.Blue,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
+            hasOnlineHistory -> {
+                val labels = if (wifi.onlineHistory24hLabels.size == wifi.onlineHistory24h.size) {
+                    wifi.onlineHistory24hLabels
+                } else {
+                    List(wifi.onlineHistory24h.size) { i -> if (i % 4 == 0) "%02dh".format(i) else "" }
+                }
+                BarChart(
+                    values = wifi.onlineHistory24h.map { it.toFloat() },
+                    labels = labels,
+                    color = SH.Teal,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
+            else -> {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Info, null, tint = SH.TextOff, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (!wifi.isRealData) "Chưa nhận dữ liệu từ wifi_collector (topic wifi/#)"
+                            else "Đang tích lũy dữ liệu lịch sử 24 giờ từ Router...",
+                            style = SHType.Body,
+                            color = SH.TextDim,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     Spacer(Modifier.height(Dim.CardGap))
 
     // ---- Hang 3: 3 cot duoi ----
     Row(
-        Modifier.fillMaxWidth().height(145.dp),
+        Modifier.fillMaxWidth().height(150.dp),
         horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
-        // Cot 1: Danh sach thiet bi
+        // Cot 1: Danh sach thiet bi that
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Danh sách thiết bị kết nối (${wifi.devices.size})", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                Text(
+                    if (wifi.isRealData) "Thiết bị kết nối (${wifi.devices.size})" else "Thiết bị kết nối",
+                    style = SHType.CardTitle,
+                    color = SH.Text,
+                    maxLines = 1,
+                )
                 Spacer(Modifier.weight(1f))
-                Text("Xem tất cả →", style = SHType.Label, color = SH.Blue, maxLines = 1)
+                Text(
+                    "Xem tất cả →",
+                    style = SHType.Label,
+                    color = SH.Blue,
+                    maxLines = 1,
+                    modifier = Modifier.clickable(onClick = onOpenDevices),
+                )
             }
             Spacer(Modifier.height(4.dp))
-            val hienThi = wifi.devices.take(5)
-            hienThi.forEach { dev ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(dev.icon, null, tint = SH.TextDim, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(dev.name, style = SHType.Caption, color = SH.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(dev.ip, style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+            if (!wifi.isRealData || wifi.devices.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (!wifi.isRealData) "Chưa có dữ liệu từ router" else "Không có thiết bị nào",
+                        style = SHType.Caption,
+                        color = SH.TextOff,
+                    )
+                }
+            } else {
+                val hienThi = wifi.devices.sortedByDescending { it.isOnline }.take(4)
+                hienThi.forEach { dev ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(dev.icon, null, tint = SH.TextDim, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(dev.name, style = SHType.Caption, color = SH.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(dev.ip, style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
+                        }
+                        StatusPill(if (dev.isOnline) "Online" else "Offline", if (dev.isOnline) SH.Green else SH.TextOff)
                     }
-                    StatusPill(if (dev.isOnline) "Online" else "Offline", if (dev.isOnline) SH.Green else SH.TextOff)
                 }
             }
         }
 
         // Cot 2: Thong tin mang + Trang thai Internet
         Column(
-            Modifier.weight(0.7f).fillMaxHeight(),
+            Modifier.weight(0.75f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(Dim.CardGap),
         ) {
             SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 8.dp) {
                 Text("Thông tin mạng", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 val info = listOf(
-                    "SSID:" to wifi.info.ssid,
-                    "Bảo mật:" to wifi.info.security,
-                    "IP Router:" to wifi.info.ipRouter,
-                    "DNS:" to wifi.info.dns,
-                    "Gateway:" to wifi.info.gateway,
+                    "SSID:" to wifi.info.ssid.ifBlank { "—" },
+                    "IP Router:" to wifi.info.ipRouter.ifBlank { "—" },
+                    "WAN IP:" to wifi.info.wanIp.ifBlank { "—" },
+                    "DNS:" to wifi.info.dns.ifBlank { "—" },
+                    "Gateway:" to wifi.info.gateway.ifBlank { "—" },
                 )
                 info.forEach { (k, v) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(k, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.width(55.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = v != "—") {
+                                clipboard.setText(AnnotatedString(v))
+                                onNotice("Đã sao chép $k $v")
+                            }
+                            .padding(vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(k, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.width(56.dp))
                         Text(v, style = SHType.Caption, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                        Icon(Icons.Filled.ContentCopy, null, tint = SH.TextOff, modifier = Modifier.size(11.dp))
+                        if (v != "—") {
+                            Icon(Icons.Filled.ContentCopy, null, tint = SH.TextOff, modifier = Modifier.size(11.dp))
+                        }
                     }
                 }
             }
-            SmartCard(Modifier.fillMaxWidth().weight(0.6f), padding = 8.dp) {
-                Text("Trạng thái Internet", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-                Spacer(Modifier.weight(1f))
+            SmartCard(Modifier.fillMaxWidth().weight(0.55f), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val online = wifi.info.isConnected
-                    Icon(Icons.Filled.CheckCircle, null, tint = if (online) SH.Green else SH.Red, modifier = Modifier.size(18.dp))
+                    val hasData = wifi.isRealData
+                    val online = hasData && wifi.info.isConnected
+                    Icon(
+                        if (!hasData) Icons.Filled.Info else Icons.Filled.CheckCircle,
+                        null,
+                        tint = when {
+                            !hasData -> SH.Amber
+                            online -> SH.Green
+                            else -> SH.Red
+                        },
+                        modifier = Modifier.size(16.dp),
+                    )
                     Spacer(Modifier.width(5.dp))
                     Column {
-                        Text(if (online) "Kết nối ổn định" else "Mất kết nối", style = SHType.BodyMed, color = if (online) SH.Green else SH.Red, maxLines = 1)
-                        Text("Thời gian hoạt động: ${wifi.info.uptimeDays} ngày ${wifi.info.uptimeHours} giờ", style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+                        Text(
+                            when {
+                                !hasData -> "Chưa có dữ liệu WAN"
+                                online -> "Internet trực tuyến"
+                                else -> "Mất kết nối Internet"
+                            },
+                            style = SHType.BodyMed,
+                            color = when {
+                                !hasData -> SH.Amber
+                                online -> SH.Green
+                                else -> SH.Red
+                            },
+                            maxLines = 1,
+                        )
+                        Text(
+                            if (hasData) "Uptime: ${wifi.info.uptimeDays} ngày ${wifi.info.uptimeHours} giờ"
+                            else "Chờ wifi_collector gửi MQTT",
+                            style = SHType.Caption,
+                            color = SH.TextOff,
+                            maxLines = 1,
+                        )
                     }
                 }
-                Spacer(Modifier.weight(1f))
             }
         }
 
@@ -380,16 +564,22 @@ private fun ColumnScope.TongQuanContent(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    WifiToolButton(Icons.Filled.Pause, "Tạm dừng\nWiFi", SH.Amber) {}
+                    WifiToolButton(Icons.Filled.Radar, "Quét\nngay", SH.Teal, onClick = onScanClick)
                     WifiToolButton(Icons.Filled.Refresh, "Khởi động\nlại", SH.Blue, onClick = onRebootClick)
-                    WifiToolButton(Icons.Filled.Shield, "Kiểm tra\nbảo mật", SH.Green) {}
+                    WifiToolButton(Icons.Filled.Shield, "Mở tab\nbảo mật", SH.Green, onClick = onOpenSecurity)
                 }
                 Spacer(Modifier.weight(1f))
             }
-            SmartCard(Modifier.fillMaxWidth().weight(0.6f), padding = 8.dp) {
+            SmartCard(Modifier.fillMaxWidth().weight(0.55f), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cảnh báo & Ghi chú", style = SHType.CardTitle, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f))
-                    Text("Xem thêm →", style = SHType.Label, color = SH.Blue, maxLines = 1)
+                    Text("Cảnh báo", style = SHType.CardTitle, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(
+                        "Xem thêm →",
+                        style = SHType.Label,
+                        color = SH.Blue,
+                        maxLines = 1,
+                        modifier = Modifier.clickable(onClick = onOpenSecurity),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -398,14 +588,19 @@ private fun ColumnScope.TongQuanContent(
                         if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
                         null,
                         tint = if (ok) SH.Green else SH.Amber,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        if (ok) "Không có cảnh báo nào" else "Có ${wifi.unknownDevices.size} thiết bị lạ cần kiểm tra",
-                        style = SHType.Body,
+                        when {
+                            !wifi.isRealData -> "Chưa có dữ liệu giám sát"
+                            ok -> "Không có thiết bị lạ"
+                            else -> "Có ${wifi.unknownDevices.size} thiết bị mới cần duyệt"
+                        },
+                        style = SHType.Caption,
                         color = if (ok) SH.TextDim else SH.Amber,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -419,9 +614,11 @@ private fun ColumnScope.TongQuanContent(
 // =====================================================================
 
 @Composable
-private fun ColumnScope.ThietBiKetNoiContent(wifi: WifiState) {
+private fun ColumnScope.ThietBiKetNoiContent(
+    wifi: WifiState,
+    onToggleTrusted: (String) -> Unit,
+) {
     var filter by remember { mutableStateOf("all") }
-    var searchQuery by remember { mutableStateOf("") }
 
     val allDevices = wifi.devices
     val onlineCount = allDevices.count { it.isOnline && !it.blocked }
@@ -433,27 +630,25 @@ private fun ColumnScope.ThietBiKetNoiContent(wifi: WifiState) {
         Modifier.fillMaxWidth().height(68.dp),
         horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
-        MiniStatCard(Modifier.weight(1f), "Tổng thiết bị", allDevices.size.toString(), Icons.Filled.Devices, SH.Blue)
-        MiniStatCard(Modifier.weight(1f), "Đang Online", onlineCount.toString(), Icons.Filled.Wifi, SH.Green)
-        MiniStatCard(Modifier.weight(1f), "Offline", offlineCount.toString(), Icons.Filled.WifiOff, SH.TextDim)
-        MiniStatCard(Modifier.weight(1f), "Thiết bị mới", newCount.toString(), Icons.Filled.Radar, SH.Teal)
+        MiniStatCard(Modifier.weight(1f), "Tổng thiết bị", if (wifi.isRealData) allDevices.size.toString() else "—", Icons.Filled.Devices, SH.Blue)
+        MiniStatCard(Modifier.weight(1f), "Đang Online", if (wifi.isRealData) onlineCount.toString() else "—", Icons.Filled.Wifi, SH.Green)
+        MiniStatCard(Modifier.weight(1f), "Offline", if (wifi.isRealData) offlineCount.toString() else "—", Icons.Filled.WifiOff, SH.TextDim)
+        MiniStatCard(Modifier.weight(1f), "Thiết bị mới", if (wifi.isRealData) newCount.toString() else "—", Icons.Filled.Radar, SH.Teal)
     }
 
     Spacer(Modifier.height(Dim.CardGap))
 
     // ---- Bang danh sach thiet bi ----
     SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 8.dp) {
-        // Thanh cong cu
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Danh sách thiết bị kết nối", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            Text("Danh sách thiết bị DHCP từ Router", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
             StatusPill(allDevices.size.toString(), SH.Blue, showDot = false)
             Spacer(Modifier.weight(1f))
 
-            // Filter buttons
             val filters = listOf("all" to "Tất cả", "online" to "Online", "offline" to "Offline", "new" to "Mới")
             Row(
                 Modifier
@@ -480,37 +675,30 @@ private fun ColumnScope.ThietBiKetNoiContent(wifi: WifiState) {
 
         Spacer(Modifier.height(6.dp))
 
-        // Header bang
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("THIẾT BỊ", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(2.2f))
-            Text("ĐỊA CHỈ MAC", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(1.5f))
-            Text("HÃNG", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.8f))
-            Text("LOẠI", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.8f))
+            Text("THIẾT BỊ", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(2.1f))
+            Text("ĐỊA CHỈ MAC", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(1.45f))
+            Text("HÃNG", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.85f))
+            Text("LOẠI", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.75f))
             Text("BĂNG TẦN", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.7f))
-            Text("TRẠNG THÁI", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(1.0f))
+            Text("TRẠNG THÁI", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.85f))
+            Text("TIN CẬY", style = SHType.Caption, color = SH.TextOff, modifier = Modifier.weight(0.7f))
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(SH.Border),
-        )
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(SH.Border))
 
-        // Danh sach
         val filtered = allDevices.filter { d ->
-            val matchFilter = when (filter) {
+            when (filter) {
                 "online" -> d.isOnline && !d.blocked
                 "offline" -> !d.isOnline || d.blocked
                 "new" -> d.isNew
                 else -> true
             }
-            matchFilter
         }
 
         Column(
@@ -519,13 +707,17 @@ private fun ColumnScope.ThietBiKetNoiContent(wifi: WifiState) {
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            if (filtered.isEmpty()) {
+            if (!wifi.isRealData) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    Text("Không tìm thấy thiết bị phù hợp", style = SHType.Body, color = SH.TextDim)
+                    Text("Chưa nhận được danh sách thiết bị từ topic wifi/devices", style = SHType.Body, color = SH.TextDim)
+                }
+            } else if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                    Text("Không có thiết bị phù hợp với bộ lọc", style = SHType.Body, color = SH.TextDim)
                 }
             } else {
                 filtered.forEach { dev ->
-                    DeviceRow(dev)
+                    DeviceRow(dev = dev, onToggleTrusted = { onToggleTrusted(dev.mac.ifBlank { dev.id }) })
                 }
             }
         }
@@ -533,16 +725,18 @@ private fun ColumnScope.ThietBiKetNoiContent(wifi: WifiState) {
 }
 
 @Composable
-private fun DeviceRow(dev: WifiDevice) {
+private fun DeviceRow(
+    dev: WifiDevice,
+    onToggleTrusted: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Ten + IP + icon
         Row(
-            Modifier.weight(2.2f),
+            Modifier.weight(2.1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -553,7 +747,7 @@ private fun DeviceRow(dev: WifiDevice) {
                     .border(Dim.BorderWidth, SH.Border, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(dev.icon, null, tint = SH.Blue, modifier = Modifier.size(14.dp))
+                Icon(dev.icon, null, tint = if (dev.isOnline) SH.Blue else SH.TextOff, modifier = Modifier.size(14.dp))
             }
             Spacer(Modifier.width(6.dp))
             Column {
@@ -576,43 +770,42 @@ private fun DeviceRow(dev: WifiDevice) {
                         )
                     }
                 }
-                Text(dev.ip, style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
+                Text(dev.ip.ifBlank { "—" }, style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
             }
         }
 
-        // MAC
         Text(
             dev.mac.ifEmpty { "—" },
             style = SHType.Caption,
             color = SH.TextDim,
             maxLines = 1,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(1.5f),
+            modifier = Modifier.weight(1.45f),
         )
 
-        // Hang
         Text(
             dev.brand.ifEmpty { "—" },
             style = SHType.Caption,
             color = SH.Text,
             maxLines = 1,
-            modifier = Modifier.weight(0.8f),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.85f),
         )
 
-        // Loai
         Text(
             dev.type.ifEmpty { "—" },
             style = SHType.Caption,
             color = SH.TextDim,
             maxLines = 1,
-            modifier = Modifier.weight(0.8f),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.75f),
         )
 
-        // Bang tan
         Box(Modifier.weight(0.7f)) {
-            val is5g = dev.band == "5GHz"
+            val bandLabel = dev.band.ifEmpty { "—" }
+            val is5g = bandLabel == "5GHz"
             Text(
-                dev.band,
+                bandLabel,
                 style = SHType.Caption,
                 color = if (is5g) SH.Purple else SH.TextDim,
                 maxLines = 1,
@@ -625,13 +818,20 @@ private fun DeviceRow(dev: WifiDevice) {
             )
         }
 
-        // Trang thai
-        Box(Modifier.weight(1.0f)) {
+        Box(Modifier.weight(0.85f)) {
             when {
                 dev.blocked -> StatusPill("Đã chặn", SH.Red)
                 dev.isOnline -> StatusPill("Online", SH.Green)
                 else -> StatusPill("Offline", SH.TextOff)
             }
+        }
+
+        Box(Modifier.weight(0.7f)) {
+            MiniActionButton(
+                label = if (dev.trusted) "Tin cậy" else "Duyệt",
+                color = if (dev.trusted) SH.Green else SH.Blue,
+                onClick = onToggleTrusted,
+            )
         }
     }
 }
@@ -650,128 +850,177 @@ private fun ColumnScope.ThongKeSuDungContent(wifi: WifiState) {
         else -> wifi.statsDay
     }
 
-    // ---- Header + range selector ----
-    SmartCard(Modifier.fillMaxWidth(), padding = 8.dp) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Thống kê lưu lượng sử dụng", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-                Text("Theo dõi băng thông tải xuống, tải lên theo từng thiết bị", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+    // Tinh phan bo nhom thiet bi THAT (uu tien tu wifi/stats, fallback tinh truc tiep tu wifi.devices)
+    val catLabels = listOf("Máy tính / Server", "Điện thoại & Tablet", "Smart TV", "IoT / Khác")
+    val catColors = listOf(SH.Blue, SH.Green, SH.Purple, SH.Amber)
+    val catCounts: List<Int> = remember(wifi.categoryCounts, wifi.devices) {
+        if (wifi.categoryCounts.size == 4) {
+            wifi.categoryCounts
+        } else {
+            val c = IntArray(4)
+            wifi.devices.forEach { d ->
+                when (d.type) {
+                    "Máy tính", "Laptop", "Server" -> c[0]++
+                    "Điện thoại", "Tablet" -> c[1]++
+                    "Smart TV" -> c[2]++
+                    else -> c[3]++
+                }
             }
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(SH.Card2)
-                    .padding(2.dp),
-            ) {
-                listOf("day" to "Ngày", "week" to "Tuần", "month" to "Tháng").forEach { (key, label) ->
+            c.toList()
+        }
+    }
+    val totalCat = catCounts.sum()
+    val catPct: List<Int> = remember(wifi.categoryPct, catCounts) {
+        if (wifi.categoryPct.size == 4 && totalCat > 0) wifi.categoryPct
+        else if (totalCat > 0) catCounts.map { (it * 100) / totalCat }
+        else listOf(0, 0, 0, 0)
+    }
+
+    if (!wifi.isRealData) {
+        SmartCard(Modifier.fillMaxSize(), padding = 16.dp) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.BarChart, null, tint = SH.TextOff, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Chưa có số liệu thống kê WiFi", style = SHType.CardTitle, color = SH.Text)
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        label,
-                        style = SHType.Label,
-                        color = if (range == key) Color.White else SH.TextDim,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (range == key) SH.Blue else Color.Transparent)
-                            .clickable { range = key }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        "Đang chờ wifi_collector trên serverubuntu gửi dữ liệu qua MQTT (wifi/stats).",
+                        style = SHType.Caption,
+                        color = SH.TextDim,
                     )
                 }
             }
         }
+        return
     }
 
-    Spacer(Modifier.height(Dim.CardGap))
-
-    // ---- 4 KPI cards ----
-    Row(
-        Modifier.fillMaxWidth().height(72.dp),
-        horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
-    ) {
-        KpiCard(Modifier.weight(1f), ds.downLabel, ds.downVal, ds.downSub, Icons.Filled.ArrowDownward, SH.Blue)
-        KpiCard(Modifier.weight(1f), ds.upLabel, ds.upVal, ds.upSub, Icons.Filled.ArrowUpward, SH.Green)
-        KpiCard(Modifier.weight(1f), ds.totalLabel, ds.totalVal, ds.totalSub, Icons.Filled.Assessment, SH.Purple)
-        KpiCard(Modifier.weight(1f), "Tốc độ đỉnh", ds.peakVal, ds.peakSub, Icons.Filled.FlashOn, SH.Amber)
-    }
-
-    Spacer(Modifier.height(Dim.CardGap))
-
-    // ---- Bieu do ----
-    SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 10.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.BarChart, null, tint = SH.Blue, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(ds.title, style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(SH.Blue, 6.dp); Spacer(Modifier.width(3.dp))
-                Text("Tải xuống", style = SHType.Caption, color = SH.TextDim)
-                Spacer(Modifier.width(8.dp))
-                Dot(SH.Green, 6.dp); Spacer(Modifier.width(3.dp))
-                Text("Tải lên", style = SHType.Caption, color = SH.TextDim)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        BarChart(
-            values = ds.down,
-            labels = ds.labels,
-            color = SH.Blue,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
-    }
-
-    Spacer(Modifier.height(Dim.CardGap))
-
-    // ---- Hang duoi: Top thiet bi + Phan bo ----
-    Row(
-        Modifier.fillMaxWidth().height(130.dp),
-        horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
-    ) {
-        // Top thiet bi
-        SmartCard(Modifier.weight(1.4f).fillMaxHeight(), padding = 8.dp) {
+    if (wifi.hasTrafficStats && ds != null) {
+        // ---- Che do co bo dem luu luong WAN that ----
+        SmartCard(Modifier.fillMaxWidth(), padding = 8.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Thống kê theo từng thiết bị", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-                Spacer(Modifier.weight(1f))
-                Text("Top tiêu thụ băng thông", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-            }
-            Spacer(Modifier.height(4.dp))
-            val sorted = wifi.devices.sortedByDescending { it.downloadMB + it.uploadMB }.take(5)
-            val maxTotal = sorted.firstOrNull()?.let { it.downloadMB + it.uploadMB } ?: 1f
-            val barColors = listOf(SH.Blue, SH.Green, SH.Purple, SH.Amber, SH.Teal)
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                sorted.forEachIndexed { idx, dev ->
-                    val total = dev.downloadMB + dev.uploadMB
-                    val frac = (total / maxTotal).coerceIn(0.08f, 1f)
-                    Column {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(dev.icon, null, tint = SH.TextDim, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(dev.name, style = SHType.Caption, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
-                            Text("%.1f GB".format(total), style = SHType.Caption, color = SH.Text)
-                            Text(" (↓%.1f / ↑%.1f)".format(dev.downloadMB, dev.uploadMB), style = SHType.Caption, color = SH.TextOff)
-                        }
-                        ThinBar(frac, barColors[idx % barColors.size], Modifier.fillMaxWidth())
+                Column(Modifier.weight(1f)) {
+                    Text("Thống kê lưu lượng WAN", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    Text("Số liệu đo trực tiếp từ bộ đếm WAN của Router & tích lũy trên serverubuntu", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(SH.Card2).padding(2.dp),
+                ) {
+                    listOf("day" to "24 giờ", "week" to "7 ngày", "month" to "28 ngày").forEach { (key, label) ->
+                        Text(
+                            label,
+                            style = SHType.Label,
+                            color = if (range == key) Color.White else SH.TextDim,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (range == key) SH.Blue else Color.Transparent)
+                                .clickable { range = key }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
                     }
                 }
             }
         }
 
-        // Phan bo luu luong theo nhom
-        SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
-            Text("Phân bố lưu lượng theo nhóm", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+        Spacer(Modifier.height(Dim.CardGap))
+
+        Row(
+            Modifier.fillMaxWidth().height(72.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
+        ) {
+            KpiCard(Modifier.weight(1f), ds.downLabel, ds.downVal, ds.downSub, Icons.Filled.ArrowDownward, SH.Blue)
+            KpiCard(Modifier.weight(1f), ds.upLabel, ds.upVal, ds.upSub, Icons.Filled.ArrowUpward, SH.Green)
+            KpiCard(Modifier.weight(1f), ds.totalLabel, ds.totalVal, ds.totalSub, Icons.Filled.Assessment, SH.Purple)
+            KpiCard(Modifier.weight(1f), "Tốc độ đỉnh", ds.peakVal, ds.peakSub, Icons.Filled.FlashOn, SH.Amber)
+        }
+
+        Spacer(Modifier.height(Dim.CardGap))
+
+        SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 10.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.BarChart, null, tint = SH.Blue, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(ds.title, style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Dot(SH.Blue, 6.dp); Spacer(Modifier.width(4.dp))
+                Text("Tải xuống (MB)", style = SHType.Caption, color = SH.TextDim)
+            }
             Spacer(Modifier.height(6.dp))
-            val catLabels = listOf("Máy tính / Laptop", "Điện thoại & Tablet", "Smart TV", "Thiết bị IoT")
-            val catColors = listOf(SH.Blue, SH.Green, SH.Purple, SH.Amber)
+            BarChart(
+                values = ds.down,
+                labels = ds.labels,
+                color = SH.Blue,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(Dim.CardGap))
+    } else {
+        // ---- Che do router khong cung cap bo dem bytes WAN (vd TL-WR840N v6) ----
+        SmartCard(Modifier.fillMaxWidth(), padding = 10.dp, borderColor = SH.Amber.tint(0.35f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Filled.Info, SH.Amber, size = 30.dp, iconSize = 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Router không cung cấp bộ đếm lưu lượng WAN (MB/GB)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    Text(
+                        "Theo nguyên tắc không bịa số, biểu đồ lưu lượng băng thông được ẩn. Bên dưới là lịch sử số thiết bị online và phân bố nhóm thiết bị thật.",
+                        style = SHType.Caption,
+                        color = SH.TextDim,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Dim.CardGap))
+
+        // Bieu do so thiet bi online 24h THAT
+        SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 10.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.BarChart, null, tint = SH.Teal, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Số thiết bị online theo giờ (24 giờ qua)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text("Tối đa: ${wifi.onlineHistory24h.maxOrNull() ?: 0} thiết bị", style = SHType.Caption, color = SH.TextDim)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (wifi.onlineHistory24h.any { it > 0 }) {
+                val labels = if (wifi.onlineHistory24hLabels.size == wifi.onlineHistory24h.size) {
+                    wifi.onlineHistory24hLabels
+                } else {
+                    List(wifi.onlineHistory24h.size) { i -> if (i % 4 == 0) "%02dh".format(i) else "" }
+                }
+                BarChart(
+                    values = wifi.onlineHistory24h.map { it.toFloat() },
+                    labels = labels,
+                    color = SH.Teal,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("Đang tích lũy lịch sử thiết bị online từ wifi_collector...", style = SHType.Caption, color = SH.TextDim)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Dim.CardGap))
+    }
+
+    // ---- Hang duoi: Phan bo theo nhom thiet bi THAT + Top hang san xuat THAT ----
+    Row(
+        Modifier.fillMaxWidth().height(135.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
+    ) {
+        // Phan bo nhom thiet bi that
+        SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
+            Text("Phân bố theo nhóm thiết bị ($totalCat)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ds.categories.forEachIndexed { i, pct ->
+                catLabels.forEachIndexed { i, lbl ->
+                    val cnt = catCounts.getOrElse(i) { 0 }
+                    val pct = catPct.getOrElse(i) { 0 }
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -782,8 +1031,39 @@ private fun ColumnScope.ThongKeSuDungContent(wifi: WifiState) {
                     ) {
                         Dot(catColors[i], 7.dp)
                         Spacer(Modifier.width(5.dp))
-                        Text(catLabels[i], style = SHType.Caption, color = SH.TextDim, maxLines = 1, modifier = Modifier.weight(1f))
-                        Text("$pct%", style = SHType.Label, color = SH.Text, maxLines = 1)
+                        Text(lbl, style = SHType.Caption, color = SH.TextDim, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text("$cnt ($pct%)", style = SHType.Label, color = SH.Text, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        // Thong ke theo hang (OUI MAC that)
+        SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
+            val brandGroups = remember(wifi.devices) {
+                wifi.devices
+                    .groupingBy { it.brand.ifBlank { "Chưa xác định" } }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.value }
+                    .take(5)
+            }
+            val maxBrand = brandGroups.firstOrNull()?.value?.coerceAtLeast(1) ?: 1
+            Text("Thiết bị theo hãng sản xuất (OUI MAC)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (brandGroups.isEmpty()) {
+                    Text("Chưa có thiết bị nào", style = SHType.Caption, color = SH.TextOff)
+                } else {
+                    val colors = listOf(SH.Blue, SH.Green, SH.Purple, SH.Amber, SH.Teal)
+                    brandGroups.forEachIndexed { idx, (brand, count) ->
+                        Column {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(brand, style = SHType.Caption, color = SH.Text, maxLines = 1)
+                                Text("$count thiết bị", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                            }
+                            ThinBar((count.toFloat() / maxBrand).coerceIn(0.1f, 1f), colors[idx % colors.size], Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
@@ -796,18 +1076,31 @@ private fun ColumnScope.ThongKeSuDungContent(wifi: WifiState) {
 // =====================================================================
 
 @Composable
-private fun ColumnScope.BaoMatContent(wifi: WifiState) {
+private fun ColumnScope.BaoMatContent(
+    wifi: WifiState,
+    onScanClick: () -> Unit,
+    onAllowMac: (String) -> Unit,
+    onDismissUnknown: (String) -> Unit,
+    onToggleTrusted: (String) -> Unit,
+    onToggleSecurity: (String) -> Unit,
+    onClearLogs: () -> Unit,
+) {
     val hasUnknown = wifi.unknownDevices.isNotEmpty()
 
     // ---- Banner trang thai bao mat ----
     SmartCard(Modifier.fillMaxWidth(), padding = 10.dp) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
-                if (hasUnknown) Icons.Filled.Warning else Icons.Filled.Shield,
-                if (hasUnknown) SH.Amber else SH.Green,
+                when {
+                    !wifi.isRealData -> Icons.Filled.Info
+                    hasUnknown -> Icons.Filled.Warning
+                    else -> Icons.Filled.Shield
+                },
+                when {
+                    !wifi.isRealData -> SH.Amber
+                    hasUnknown -> SH.Amber
+                    else -> SH.Green
+                },
                 size = 38.dp,
                 iconSize = 20.dp,
                 shape = RoundedCornerShape(12.dp),
@@ -815,13 +1108,21 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (hasUnknown) "Phát hiện ${wifi.unknownDevices.size} thiết bị lạ cần xử lý" else "Hệ thống an toàn",
+                    when {
+                        !wifi.isRealData -> "Chưa nhận dữ liệu bảo mật từ wifi_collector"
+                        hasUnknown -> "Phát hiện ${wifi.unknownDevices.size} thiết bị mới chưa duyệt"
+                        else -> "Không có thiết bị lạ chờ duyệt"
+                    },
                     style = SHType.CardTitle,
                     color = SH.Text,
                     maxLines = 1,
                 )
                 Text(
-                    if (hasUnknown) "Vui lòng xác nhận Cho phép hoặc Chặn các thiết bị bên dưới" else "Tường lửa đang bật, không có mối đe dọa nghiêm trọng.",
+                    when {
+                        !wifi.isRealData -> "Kiểm tra wifi_collector trên serverubuntu đang chạy và nối MQTT."
+                        hasUnknown -> "Xác nhận Cho phép (tin cậy) hoặc Bỏ qua cảnh báo bên dưới."
+                        else -> "Mã hóa hiện tại: ${wifi.info.security.ifBlank { "—" }} · Đang theo dõi địa chỉ MAC mới."
+                    },
                     style = SHType.Caption,
                     color = SH.TextDim,
                     maxLines = 2,
@@ -832,13 +1133,13 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(SH.Blue)
-                    .clickable { }
+                    .clickable(onClick = onScanClick)
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Shield, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.Refresh, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Quét lỗ hổng bảo mật", style = SHType.Label, color = Color.White, maxLines = 1)
+                Text("Quét Router ngay", style = SHType.Label, color = Color.White, maxLines = 1)
             }
         }
     }
@@ -850,12 +1151,12 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
         Modifier.fillMaxWidth().weight(1f),
         horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
-        // Cot 1: Thiet bi la & canh bao
+        // Cot 1: Thiet bi moi / chua duyet
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, null, tint = SH.Amber, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Thiết bị lạ & Cảnh báo", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                Text("Thiết bị mới & Cảnh báo", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 StatusPill(
                     "${wifi.unknownDevices.size} cảnh báo",
@@ -870,9 +1171,14 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
                 if (wifi.unknownDevices.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Filled.CheckCircle, null, tint = SH.Green, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Filled.CheckCircle, null, tint = SH.Green, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.height(4.dp))
-                            Text("Tất cả thiết bị lạ đã được xử lý an toàn.", style = SHType.Caption, color = SH.TextDim)
+                            Text(
+                                if (wifi.isRealData) "Không có thiết bị lạ nào cần xử lý."
+                                else "Chưa có dữ liệu từ collector.",
+                                style = SHType.Caption,
+                                color = SH.TextDim,
+                            )
                         }
                     }
                 } else {
@@ -888,11 +1194,15 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
                                 Text(unk.name, style = SHType.Caption, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
                             }
                             Text("MAC: ${unk.mac} • IP: ${unk.ip}", style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
-                            Text("${unk.reason} (${unk.time})", style = SHType.Caption, color = SH.Amber)
+                            Text(
+                                if (unk.time.isNotBlank()) "${unk.reason} (${unk.time})" else unk.reason,
+                                style = SHType.Caption,
+                                color = SH.Amber,
+                            )
                             Spacer(Modifier.height(3.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MiniActionButton("Cho phép", SH.Green) {}
-                                MiniActionButton("Chặn", SH.Red) {}
+                                MiniActionButton("Cho phép (Tin cậy)", SH.Green) { onAllowMac(unk.mac) }
+                                MiniActionButton("Bỏ qua", SH.TextDim) { onDismissUnknown(unk.mac) }
                             }
                         }
                     }
@@ -900,15 +1210,22 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
             }
         }
 
-        // Cot 2: Lich su ket noi
+        // Cot 2: Lich su ket noi that
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.History, null, tint = SH.Blue, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Lịch sử kết nối", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                Text("Lịch sử kết nối thật", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                Text("Xóa nhật ký", style = SHType.Caption, color = SH.TextOff, maxLines = 1,
-                    modifier = Modifier.clickable { })
+                if (wifi.connectionLogs.isNotEmpty()) {
+                    Text(
+                        "Xóa nhật ký",
+                        style = SHType.Caption,
+                        color = SH.Red,
+                        maxLines = 1,
+                        modifier = Modifier.clickable(onClick = onClearLogs),
+                    )
+                }
             }
             Spacer(Modifier.height(4.dp))
             Column(
@@ -917,7 +1234,7 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
             ) {
                 if (wifi.connectionLogs.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        Text("Chưa có nhật ký kết nối nào.", style = SHType.Caption, color = SH.TextDim)
+                        Text("Chưa có sự kiện kết nối nào được ghi nhận.", style = SHType.Caption, color = SH.TextDim)
                     }
                 } else {
                     wifi.connectionLogs.forEach { log ->
@@ -930,58 +1247,74 @@ private fun ColumnScope.BaoMatContent(wifi: WifiState) {
 
     Spacer(Modifier.height(Dim.CardGap))
 
-    // ---- 2 cot: Tin cay & Cau hinh bao ve ----
+    // ---- 2 cot: Tin cay & Tuy chon giam sat that ----
     Row(
         Modifier.fillMaxWidth().weight(0.8f),
         horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
         // Danh sach tin cay
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
+            val trustedList = wifi.devices.filter { it.trusted }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Danh sách thiết bị tin cậy", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                val trustedCount = wifi.devices.count { it.trusted }
-                StatusPill("$trustedCount thiết bị", SH.Green)
+                StatusPill("${trustedList.size} thiết bị", SH.Green)
             }
-            Text("Các thiết bị luôn được phép truy cập", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+            Text("Lưu bền trên serverubuntu — đánh dấu ở tab Thiết bị hoặc tại đây", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                wifi.devices.filter { it.trusted }.forEach { dev ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(SH.Card2)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(dev.icon, null, tint = SH.Green, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(dev.name, style = SHType.Caption, color = SH.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(dev.mac, style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
+                if (trustedList.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Chưa có thiết bị tin cậy nào.", style = SHType.Caption, color = SH.TextOff)
+                    }
+                } else {
+                    trustedList.forEach { dev ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SH.Card2)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(dev.icon, null, tint = SH.Green, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(dev.name, style = SHType.Caption, color = SH.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(dev.mac, style = SHType.Caption, color = SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
+                            }
+                            Text(
+                                "Gỡ bỏ",
+                                style = SHType.Caption,
+                                color = SH.Red,
+                                modifier = Modifier.clickable { onToggleTrusted(dev.mac.ifBlank { dev.id }) },
+                            )
                         }
-                        Text("Gỡ bỏ", style = SHType.Caption, color = SH.TextOff,
-                            modifier = Modifier.clickable { })
                     }
                 }
             }
         }
 
-        // Cau hinh bao ve (Toggle Switches)
+        // Cau hinh giam sat that (tu wifi/security)
         SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
-            Text("Cấu hình bảo vệ", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-            Text("Bật/tắt các lớp bảo mật cho mạng WiFi", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+            Text("Cấu hình giám sát (wifi_collector)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            Text("Đồng bộ trực tiếp với collector trên serverubuntu", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                wifi.securitySettings.forEach { setting ->
-                    SecurityToggleRow(setting)
+                if (wifi.securitySettings.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Chưa nhận được cấu hình giám sát từ wifi/security.", style = SHType.Caption, color = SH.TextOff)
+                    }
+                } else {
+                    wifi.securitySettings.forEach { setting ->
+                        SecurityToggleRow(setting = setting, onToggle = { onToggleSecurity(setting.key) })
+                    }
                 }
             }
         }
@@ -1006,7 +1339,7 @@ private fun ConnectionLogRow(log: ConnectionLog) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(log.device, style = SHType.Caption, color = SH.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(log.action, style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+            Text(log.action, style = SHType.Caption, color = SH.TextOff, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
             "${log.time} • ${log.date}",
@@ -1023,8 +1356,10 @@ private fun ConnectionLogRow(log: ConnectionLog) {
 }
 
 @Composable
-private fun SecurityToggleRow(setting: SecuritySetting) {
-    var checked by remember(setting.key) { mutableStateOf(setting.enabled) }
+private fun SecurityToggleRow(
+    setting: SecuritySetting,
+    onToggle: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1035,11 +1370,11 @@ private fun SecurityToggleRow(setting: SecuritySetting) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(setting.title, style = SHType.Caption, color = SH.Text, maxLines = 1)
-            Text(setting.desc, style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+            Text(setting.desc, style = SHType.Caption, color = SH.TextOff, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Switch(
-            checked = checked,
-            onCheckedChange = { checked = it },
+            checked = setting.enabled,
+            onCheckedChange = { onToggle() },
             modifier = Modifier.height(24.dp),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
@@ -1054,359 +1389,220 @@ private fun SecurityToggleRow(setting: SecuritySetting) {
 }
 
 // =====================================================================
-//  TAB 4: QUAN LY NANG CAO
+//  TAB 4: QUAN LY NANG CAO (100% thong so THAT doc tu Router + Tablet)
 // =====================================================================
 
 @Composable
 private fun ColumnScope.QuanLyNangCaoContent(
     wifi: WifiState,
+    onScanClick: () -> Unit,
     onRebootClick: () -> Unit,
-    onYeuCauPinAdmin: (String, () -> Unit) -> Unit = { _, fn -> fn() },
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Dim.CardGap),
     ) {
-        // ---- Hang 1: Thong tin Router + Cau hinh LAN/DHCP ----
+        // ---- Hang 1: Thong tin phan cung Router + LAN/DHCP ----
         Row(
-            Modifier.fillMaxWidth().height(200.dp),
+            Modifier.fillMaxWidth().height(195.dp),
             horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
         ) {
-            // The 1: Thong tin Router
+            // The 1: Thong tin Router THAT (doc tu IGD_DEV_INFO)
             SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(Icons.Filled.Router, SH.Blue, size = 26.dp, iconSize = 14.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Thông tin Router", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    Text("Thông tin Router (đọc trực tiếp)", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                     Spacer(Modifier.weight(1f))
-                    StatusPill("Hoạt động tốt", SH.Green)
+                    StatusPill(
+                        when {
+                            !wifi.isRealData -> "Chưa có số"
+                            wifi.info.isConnected -> "Trực tuyến"
+                            else -> "Mất WAN"
+                        },
+                        when {
+                            !wifi.isRealData -> SH.Amber
+                            wifi.info.isConnected -> SH.Green
+                            else -> SH.Red
+                        },
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
 
                 val routerInfo = listOf(
-                    "Tên model" to "Router AX3000",
-                    "Phần cứng" to "HW-v3.2 (Dual-Core)",
-                    "Firmware" to "v9.9.12-stable",
-                    "Uptime" to "${wifi.info.uptimeDays} ngày, ${wifi.info.uptimeHours} giờ",
+                    "Model" to wifi.info.model.ifBlank { "—" },
+                    "Phần cứng" to wifi.info.hardwareVersion.ifBlank { "—" },
+                    "Firmware" to wifi.info.firmwareVersion.ifBlank { "—" },
+                    "BSSID" to wifi.info.bssid.ifBlank { "—" },
+                    "Uptime" to if (wifi.isRealData) "${wifi.info.uptimeDays} ngày, ${wifi.info.uptimeHours} giờ" else "—",
                 )
-                routerInfo.forEach { (k, v) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp)
-                            .padding(bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(k, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.weight(0.4f))
-                        Text(
-                            v, style = SHType.Caption, color = SH.Text,
-                            maxLines = 1, modifier = Modifier.weight(0.6f),
-                            fontFamily = if (k == "Firmware") FontFamily.Monospace else FontFamily.SansSerif,
-                        )
-                    }
-                    if (k != routerInfo.last().first) {
+                routerInfo.forEachIndexed { idx, (k, v) ->
+                    InfoRow(k, v, mono = (k == "Firmware" || k == "BSSID"))
+                    if (idx < routerInfo.lastIndex) {
                         Box(Modifier.fillMaxWidth().height(0.5.dp).background(SH.Border.tint(0.5f)))
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // CPU + RAM bars
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Tải CPU", style = SHType.Caption, color = SH.TextDim)
-                            Text("28%", style = SHType.Caption, color = SH.Blue)
-                        }
-                        ThinBar(0.28f, SH.Blue, Modifier.fillMaxWidth())
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Bộ nhớ RAM", style = SHType.Caption, color = SH.TextDim)
-                            Text("44%", style = SHType.Caption, color = SH.Green)
-                        }
-                        ThinBar(0.44f, SH.Green, Modifier.fillMaxWidth())
                     }
                 }
             }
 
-            // The 2: Cau hinh LAN / DHCP
+            // The 2: Cau hinh LAN / DHCP THAT (chi doc tu LAN_HOST_CFG)
             SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(Icons.Filled.NetworkCheck, SH.Purple, size = 26.dp, iconSize = 14.dp)
                     Spacer(Modifier.width(6.dp))
                     Text("Cấu hình LAN / DHCP", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                     Spacer(Modifier.weight(1f))
-                    Text("DHCP: Bật", style = SHType.Caption, color = SH.Green, maxLines = 1)
+                    val dhcpLabel = when (wifi.info.dhcpEnabled) {
+                        true -> "DHCP: Bật"
+                        false -> "DHCP: Tắt"
+                        null -> "DHCP: —"
+                    }
+                    Text(
+                        dhcpLabel,
+                        style = SHType.Caption,
+                        color = if (wifi.info.dhcpEnabled == true) SH.Green else SH.TextDim,
+                        maxLines = 1,
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
 
+                val leaseStr = wifi.info.dhcpLeaseMinutes?.let { min ->
+                    if (min >= 60) "${min / 60} giờ ($min phút)" else "$min phút"
+                } ?: "—"
                 val lanInfo = listOf(
-                    "IP Router (Gateway)" to wifi.info.ipRouter,
-                    "Dải IP bắt đầu" to "192.168.0.100",
-                    "Dải IP kết thúc" to "192.168.0.254",
-                    "Lease Time" to "24 giờ (1440 phút)",
-                    "Subnet Mask" to "255.255.255.0",
+                    "IP Router (LAN)" to wifi.info.ipRouter.ifBlank { "—" },
+                    "Dải IP bắt đầu" to wifi.info.dhcpStart.ifBlank { "—" },
+                    "Dải IP kết thúc" to wifi.info.dhcpEnd.ifBlank { "—" },
+                    "Lease Time" to leaseStr,
+                    "Subnet Mask" to wifi.info.subnetMask.ifBlank { "—" },
                 )
-                lanInfo.forEach { (k, v) ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(k, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.weight(0.5f))
-                        Text(v, style = SHType.Caption, color = SH.Text, maxLines = 1, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(0.5f))
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    MiniActionButton("Lưu cấu hình LAN", SH.Blue) {
-                        onYeuCauPinAdmin("Lưu cấu hình LAN / DHCP") {}
+                lanInfo.forEachIndexed { idx, (k, v) ->
+                    InfoRow(k, v, mono = true)
+                    if (idx < lanInfo.lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(SH.Border.tint(0.5f)))
                     }
                 }
             }
         }
 
-        // ---- Hang 2: DNS + WAN ----
+        // ---- Hang 2: Cau hinh WAN & Song WiFi + Do tin hieu Tablet ----
         Row(
-            Modifier.fillMaxWidth().height(185.dp),
+            Modifier.fillMaxWidth().height(195.dp),
             horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
         ) {
-            // The 3: Cau hinh DNS
+            // The 3: WAN & Song WiFi (doc tu WAN_IP_CONN + LAN_WLAN)
             SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.Lock, SH.Teal, size = 26.dp, iconSize = 14.dp)
+                    IconBadge(Icons.Filled.Settings, SH.Teal, size = 26.dp, iconSize = 14.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text("Cấu hình DNS", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    Text("WAN & Sóng phát WiFi", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                 }
                 Spacer(Modifier.height(6.dp))
 
-                val dnsOptions = listOf(
-                    "DNS Nhà mạng (Tự động)" to "Auto ISP",
-                    "Cloudflare DNS (Nhanh & Riêng tư)" to "1.1.1.1",
-                    "Google Public DNS" to "8.8.8.8",
-                    "Thủ công (Tùy chỉnh DNS)" to "Primary / Secondary",
-                )
-                var selectedDns by remember { mutableIntStateOf(1) } // default Cloudflare
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    dnsOptions.forEachIndexed { i, (label, hint) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SH.Card2)
-                                .border(
-                                    Dim.BorderWidth,
-                                    if (selectedDns == i) SH.Blue.tint(0.5f) else SH.Border,
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .clickable { selectedDns = i }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selectedDns == i) SH.Blue else SH.Card2)
-                                    .border(Dim.BorderWidth, if (selectedDns == i) SH.Blue else SH.TextOff, CircleShape),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(label, style = SHType.Caption, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text(hint, style = SHType.Caption, color = if (selectedDns == i) SH.Green else SH.TextOff, maxLines = 1, fontFamily = FontFamily.Monospace)
-                        }
-                    }
+                val chText = when {
+                    wifi.info.channel != null && wifi.info.autoChannel == true -> "Kênh ${wifi.info.channel} (Tự động)"
+                    wifi.info.channel != null -> "Kênh ${wifi.info.channel}"
+                    else -> "—"
                 }
-
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    MiniActionButton("Áp dụng DNS", SH.Blue) {
-                        onYeuCauPinAdmin("Đổi cấu hình DNS Router") {}
-                    }
-                }
-            }
-
-            // The 4: Cai dat WAN & Cau hinh mang
-            SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.Settings, SH.Purple, size = 26.dp, iconSize = 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Cài đặt WAN & Cấu hình mạng", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
-                }
-                Spacer(Modifier.height(6.dp))
+                val dnsText = listOf(wifi.info.dns, wifi.info.dnsSecondary)
+                    .filter { it.isNotBlank() && it != "—" }
+                    .joinToString(", ")
+                    .ifBlank { "—" }
 
                 val wanInfo = listOf(
-                    "Loại kết nối WAN" to "PPPoE (Tài khoản nhà mạng)",
-                    "Tên mạng WiFi (SSID)" to wifi.info.ssid,
-                    "Băng tần phát sóng" to "2.4GHz + 5GHz",
-                    "Kênh phát (Channel)" to "Tự động (Tối ưu)",
-                    "Độ rộng kênh" to "80 MHz (5GHz)",
+                    "Kiểu kết nối WAN" to wifi.info.wanType.ifBlank { "—" },
+                    "WAN IP / Gateway" to listOf(wifi.info.wanIp, wifi.info.gateway).filter { it.isNotBlank() && it != "—" }.joinToString(" / ").ifBlank { "—" },
+                    "Máy chủ DNS" to dnsText,
+                    "Băng tần / Chuẩn" to listOf(wifi.info.band, wifi.info.standard).filter { it.isNotBlank() && it != "—" }.joinToString(" · ").ifBlank { "—" },
+                    "Kênh / Độ rộng" to "$chText · ${wifi.info.bandwidth.ifBlank { "—" }}",
                 )
-                wanInfo.forEach { (k, v) ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(k, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.weight(0.5f))
-                        Text(v, style = SHType.Caption, color = SH.Text, maxLines = 1, modifier = Modifier.weight(0.5f))
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    MiniActionButton("Lưu cấu hình mạng", SH.Blue) {
-                        onYeuCauPinAdmin("Lưu cấu hình WiFi & WAN") {}
-                    }
-                }
-            }
-        }
-
-        // ---- Hang 3: Quet nhieu kenh WiFi + Cong cu he thong ----
-        Row(
-            Modifier.fillMaxWidth().height(260.dp),
-            horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
-        ) {
-            // The 5: Quet nhieu kenh WiFi
-            var channelNoiseList by remember { mutableStateOf(wifi.channelNoise) }
-            var isScanning by remember { mutableStateOf(false) }
-
-            SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 10.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.SignalWifi4Bar, SH.Amber, size = 26.dp, iconSize = 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Quét mạng & Cấu hình giám sát", style = SHType.CardTitle, color = SH.Text, maxLines = 1, modifier = Modifier.weight(1f))
-                    MiniActionButton(if (isScanning) "Đang đo..." else "Quét kênh", SH.Blue) {
-                        isScanning = true
-                        val rnd = kotlin.random.Random(System.currentTimeMillis())
-                        channelNoiseList = channelNoiseList.map { ch ->
-                            ch.copy(noise = rnd.nextInt(12, 75))
-                        }
-                        isScanning = false
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-
-                // Khung ket qua do kenh WiFi
-                SmartCard(Modifier.fillMaxWidth(), padding = 8.dp, background = SH.Card2) {
-                    val best = channelNoiseList.minByOrNull { it.noise }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Mức nhiễu kênh 5GHz xung quanh", style = SHType.Caption, color = SH.TextDim)
-                        Text(
-                            "Khuyên dùng: Kênh ${best?.channel ?: 149}",
-                            style = SHType.Caption,
-                            color = SH.Green,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        channelNoiseList.forEach { ch ->
-                            ChannelBar(ch, Modifier.weight(1f))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                // Cac cong tac giam sat
-                val monitorToggles = listOf(
-                    "Port Forwarding" to "Cho phép truy cập Camera/NAS từ xa",
-                    "Chế độ DMZ Host" to "Mở toàn bộ cổng cho 1 thiết bị",
-                    "Cảnh báo mất mạng" to "Gửi thông báo khi mất kết nối WAN",
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    monitorToggles.forEach { (title, desc) ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(title, style = SHType.Caption, color = SH.Text, maxLines = 1)
-                                Text(desc, style = SHType.Caption, color = SH.TextOff, maxLines = 1)
-                            }
-                            var on by remember(title) { mutableStateOf(title != "Chế độ DMZ Host") }
-                            Switch(
-                                checked = on,
-                                onCheckedChange = { on = it },
-                                modifier = Modifier.height(20.dp),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = SH.Blue,
-                                    checkedBorderColor = SH.Blue,
-                                    uncheckedThumbColor = SH.TextDim,
-                                    uncheckedTrackColor = SH.Card2,
-                                    uncheckedBorderColor = SH.Border,
-                                ),
-                            )
-                        }
+                wanInfo.forEachIndexed { idx, (k, v) ->
+                    InfoRow(k, v, mono = (k == "Máy chủ DNS" || k == "WAN IP / Gateway"))
+                    if (idx < wanInfo.lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(SH.Border.tint(0.5f)))
                     }
                 }
             }
 
-            // The 6: Cong cu he thong
-            SmartCard(Modifier.weight(1f).fillMaxHeight(), padding = 10.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.Settings, SH.Red, size = 26.dp, iconSize = 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Công cụ hệ thống", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+            // The 4: Tin hieu WiFi do truc tiep tren may tinh bang + Cong cu he thong
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(Dim.CardGap),
+            ) {
+                SmartCard(Modifier.fillMaxWidth().weight(1f), padding = 8.dp) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Filled.SignalWifi4Bar, SH.Amber, size = 24.dp, iconSize = 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Đo sóng trực tiếp tại máy tính bảng", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    val t = wifi.tabletSignal
+                    InfoRow("Cường độ (RSSI)", t.rssiDbm?.let { "$it dBm (${t.signalLabel})" } ?: "—", mono = true)
+                    InfoRow("Tốc độ liên kết", t.linkSpeedMbps?.let { "$it Mbps" } ?: "—", mono = true)
+                    InfoRow(
+                        "Tần số / Băng tần",
+                        t.frequencyMhz?.let { "$it MHz (${t.band.ifBlank { "—" }})" } ?: "—",
+                        mono = true,
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
 
-                val tools = listOf(
-                    Triple(Icons.Filled.Refresh, "Khởi động lại Router", "Làm mới bộ nhớ & kết nối") to SH.Blue,
-                    Triple(Icons.Filled.Save, "Sao lưu cấu hình", "Xuất file cấu hình .json") to SH.Green,
-                    Triple(Icons.Filled.Download, "Cập nhật Firmware", "Hiện tại: v9.9.12-stable") to SH.Purple,
-                    Triple(Icons.Filled.Delete, "Khôi phục mặc định", "Đặt lại cấu hình xuất xưởng") to SH.Red,
-                )
-                Column(
-                    Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    tools.forEach { (triple, color) ->
-                        val (icon, title, desc) = triple
+                SmartCard(Modifier.fillMaxWidth().weight(0.85f), padding = 8.dp) {
+                    Text("Điều khiển Router qua MQTT", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             Modifier
-                                .fillMaxWidth()
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (color == SH.Red) SH.Red.tint(0.08f) else SH.Card2)
-                                .border(
-                                    Dim.BorderWidth,
-                                    if (color == SH.Red) SH.Red.tint(0.2f) else SH.Border,
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .clickable {
-                                    when (title) {
-                                        "Khởi động lại Router" -> onRebootClick()
-                                        "Khôi phục mặc định" -> onYeuCauPinAdmin("Khôi phục mặc định Router") {}
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .background(SH.Teal.tint(0.14f))
+                                .border(Dim.BorderWidth, SH.Teal.tint(0.35f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onScanClick)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            IconBadge(icon, color, size = 28.dp, iconSize = 15.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    title,
-                                    style = SHType.Caption,
-                                    color = if (color == SH.Red) SH.Red else SH.Text,
-                                    maxLines = 1,
-                                )
-                                Text(desc, style = SHType.Caption, color = SH.TextOff, maxLines = 1)
-                            }
+                            Icon(Icons.Filled.Radar, null, tint = SH.Teal, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Quét lại ngay", style = SHType.Label, color = SH.Teal, maxLines = 1)
+                        }
+
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SH.Red.tint(0.12f))
+                                .border(Dim.BorderWidth, SH.Red.tint(0.35f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onRebootClick)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Filled.Refresh, null, tint = SH.Red, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Khởi động lại Router", style = SHType.Label, color = SH.Red, maxLines = 1)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, mono: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = SHType.Caption, color = SH.TextDim, modifier = Modifier.weight(0.45f), maxLines = 1)
+        Text(
+            value,
+            style = SHType.Caption,
+            color = SH.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontFamily = if (mono) FontFamily.Monospace else FontFamily.SansSerif,
+            modifier = Modifier.weight(0.55f),
+        )
     }
 }
 
@@ -1474,8 +1670,14 @@ private fun WifiToolButton(
             Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(3.dp))
-        Text(label, style = SHType.Caption, color = SH.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center)
+        Text(
+            label,
+            style = SHType.Caption,
+            color = SH.TextDim,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -1518,7 +1720,7 @@ private fun KpiCard(
         }
         Spacer(Modifier.weight(1f))
         Text(value, style = SHType.Value, color = SH.Text, maxLines = 1)
-        Text(sub, style = SHType.Caption, color = if (sub.startsWith("+")) SH.Green else SH.TextDim, maxLines = 1)
+        Text(sub, style = SHType.Caption, color = if (sub.startsWith("+")) SH.Green else SH.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1540,46 +1742,4 @@ private fun MiniActionButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
-}
-
-@Composable
-private fun ChannelBar(ch: ChannelNoise, modifier: Modifier = Modifier) {
-    val color = when {
-        ch.noise < 30 -> SH.Green
-        ch.noise < 55 -> SH.Amber
-        else -> SH.Red
-    }
-    val label = when {
-        ch.noise < 30 -> "Rất thoáng"
-        ch.noise < 55 -> "Trung bình"
-        else -> "Nhiễu cao"
-    }
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Khung cot do nhieu
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(SH.Card)
-                .border(Dim.BorderWidth, SH.Border, RoundedCornerShape(6.dp))
-                .padding(2.5.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight((ch.noise / 100f).coerceIn(0.08f, 1f))
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(color),
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("CH ${ch.channel}", style = SHType.Label, color = SH.Text, maxLines = 1)
-        Text(label, style = SHType.Caption, color = color, maxLines = 1)
-        Text("${ch.noise}%", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-    }
 }

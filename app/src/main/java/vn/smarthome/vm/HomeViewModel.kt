@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -57,6 +58,8 @@ import vn.smarthome.data.server.DockerActionOutcome
 import vn.smarthome.data.server.DockerControlClient
 import vn.smarthome.data.server.DockerControlStatus
 import vn.smarthome.data.server.ServerState
+import vn.smarthome.data.wifi.TabletWifiReader
+import vn.smarthome.data.wifi.TabletWifiSignal
 import vn.smarthome.data.wifi.WifiState
 import vn.smarthome.data.ota.OtaManager
 import vn.smarthome.data.ota.OtaStatus
@@ -145,8 +148,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** So dien that. Rong cho toi khi broker tra retained ve. */
     val dien: StateFlow<DienState> = mqtt.soLieu
 
-    /** Trang thai WiFi doc tu broker MQTT (serverubuntu). */
-    val wifi: StateFlow<WifiState> = mqtt.wifi
+    private val tabletWifiReader = TabletWifiReader(app)
+    private val _tabletWifi = MutableStateFlow(TabletWifiSignal())
+
+    /** Trang thai WiFi THAT doc tu broker MQTT (serverubuntu) + RSSI truc tiep tu may tinh bang. */
+    val wifi: StateFlow<WifiState> = combine(mqtt.wifi, _tabletWifi) { w, sig ->
+        w.copy(tabletSignal = sig)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, WifiState())
 
     /** Thong tin may chu serverubuntu doc tu broker MQTT (CPU/RAM/Docker). */
     val server: StateFlow<ServerState> = mqtt.server
@@ -768,6 +776,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 delay(1000L)
                 quetQuaHan()
+            }
+        }
+        // Do cuong do song WiFi (RSSI dBm) & link speed truc tiep tu chinh may tinh bang
+        viewModelScope.launch {
+            while (true) {
+                _tabletWifi.value = tabletWifiReader.doc()
+                delay(10_000L)
             }
         }
         // He thong bom nuoc: tu dong ghi nhat ky phia tablet va ket noi theo cau hinh da luu.
@@ -1708,6 +1723,26 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rebootWifi() = mqtt.guiLenhWifi("reboot")
 
+    fun quetWifi() {
+        _tabletWifi.value = tabletWifiReader.doc()
+        mqtt.guiLenhWifi(JSONObject().put("action", "scan").toString())
+    }
+
+    fun toggleWifiTrusted(mac: String) =
+        mqtt.guiLenhWifi(JSONObject().put("action", "toggle_trusted").put("id", mac).toString())
+
+    fun choPhepWifiMac(mac: String) =
+        mqtt.guiLenhWifi(JSONObject().put("action", "allow_mac").put("mac", mac).toString())
+
+    fun boQuaWifiMac(mac: String) =
+        mqtt.guiLenhWifi(JSONObject().put("action", "dismiss_unknown").put("mac", mac).toString())
+
+    fun toggleWifiSecurity(key: String) =
+        mqtt.guiLenhWifi(JSONObject().put("action", "toggle_security").put("key", key).toString())
+
+    fun xoaNhatKyWifi() =
+        mqtt.guiLenhWifi(JSONObject().put("action", "clear_logs").toString())
+
     // ---- OTA Updates ----
 
     fun kiemTraCapNhat(thuCong: Boolean = false) {
@@ -2179,12 +2214,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (!w.isRealData) return chuaCoSo("Chưa nhận được số từ topic wifi/# - wifi_collector chưa chạy.")
         return JSONObject()
             .put("co_so", true)
-            .put("ten_mang", w.info.ssid)
+            .put("ten_mang", w.info.ssid.ifBlank { "—" })
+            .put("model_router", w.info.model.ifBlank { "—" })
             .put("dang_noi", w.info.isConnected)
-            .put("tin_hieu_dbm", w.info.signalDbm)
-            .put("tai_xuong_mbps", w.info.downloadMbps)
-            .put("tai_len_mbps", w.info.uploadMbps)
+            .put("wan_ip", w.info.wanIp.ifBlank { "—" })
+            .put("tin_hieu_tablet_dbm", w.effectiveSignalDbm ?: JSONObject.NULL)
+            .put("tai_xuong_mbps", w.info.downloadMbps ?: JSONObject.NULL)
+            .put("tai_len_mbps", w.info.uploadMbps ?: JSONObject.NULL)
             .put("so_thiet_bi_dang_noi", w.devices.count { it.isOnline })
+            .put("tong_thiet_bi", w.devices.size)
+            .put("so_thiet_bi_la", w.unknownDevices.size)
     }
 
     private fun jsonThoiTiet(): JSONObject = when (val t = thoiTiet.value) {

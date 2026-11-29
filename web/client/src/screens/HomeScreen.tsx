@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AirVent,
+  BatteryCharging,
   Blinds,
   Bolt,
   ChevronLeft,
@@ -17,14 +18,29 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  Thermometer,
   Timer,
   Video,
   Wifi,
 } from 'lucide-react';
 import { AmLich } from '../data/amLich.js';
+import {
+  bomApDangChay,
+  bomApDangKhoa,
+  bomChinhDangChay,
+  bonDay,
+  dangKhoaBom,
+  mucNuocLit,
+  mucNuocPhanTram,
+  nhanCheDoBon,
+  nhanKetNoiBom,
+  phanTichLoiBomNuoc,
+} from '../data/bomnuoc.js';
 import { isBridgeSong, oThietBiBatHienThi, oThietBiRoRang } from '../data/congtac.js';
-import { DemoData } from '../data/demoData.js';
+import {
+  cuktechMatKetNoiThat,
+  cuktechSoCongDangChay,
+  cuktechTongOat,
+} from '../data/cuktech.js';
 import { coSoLieuDien } from '../data/dien.js';
 import { HALLWAY_VIEWS, stoveWatts, tenCheDoPhong, type RoomUi } from '../data/models.js';
 import {
@@ -124,6 +140,14 @@ export function HomeScreen() {
     selectRoom,
     dien,
     congtac,
+    cuktech,
+    bomNuoc,
+    ketNoiBom,
+    kenhBom,
+    cameraRecorder,
+    mqttGasAlert,
+    mqttGasPpm,
+    nowMs,
     mqttStatus,
     gatewayOnline,
     thoiTiet,
@@ -157,8 +181,6 @@ export function HomeScreen() {
   }, []);
 
   const clk = formatClockParts(clockMs);
-  const kitchenRoom = rooms.find((r) => r.id === 'kitchen');
-  const gasDanger = kitchenRoom?.gasAlert === true;
 
   const curRoomIdx = Math.max(
     0,
@@ -171,7 +193,7 @@ export function HomeScreen() {
     selectRoom(rooms[nextIdx].id);
   };
 
-  // Optimistic real-switch state projected onto 2.5D room stage
+  // Optimistic real-switch state projected onto 2.5D room stage (never fallback to demo when unknown)
   const r = selectedRoom;
   const denObj = oThietBi(r.id, 'den', r.lightOn);
   const quatObj = oThietBi(r.id, 'quat', r.fanOn);
@@ -181,11 +203,15 @@ export function HomeScreen() {
     quatObj.kind === 'that' ||
     (r.id !== 'kitchen' && r.id !== 'hall' && dhObj.kind === 'that');
 
+  const denRo = oThietBiRoRang(denObj);
+  const quatRo = oThietBiRoRang(quatObj);
+  const dhRo = oThietBiRoRang(dhObj);
+
   const stageRoom: RoomUi = {
     ...r,
-    lightOn: denObj.kind === 'that' ? oThietBiBatHienThi(denObj, r.lightOn) : r.lightOn,
-    fanOn: quatObj.kind === 'that' ? oThietBiBatHienThi(quatObj, r.fanOn) : r.fanOn,
-    acOn: dhObj.kind === 'that' ? oThietBiBatHienThi(dhObj, r.acOn) : r.acOn,
+    lightOn: denObj.kind === 'that' ? (denRo ? oThietBiBatHienThi(denObj, false) : false) : r.lightOn,
+    fanOn: quatObj.kind === 'that' ? (quatRo ? oThietBiBatHienThi(quatObj, false) : false) : r.fanOn,
+    acOn: dhObj.kind === 'that' ? (dhRo ? oThietBiBatHienThi(dhObj, false) : false) : r.acOn,
   };
 
   const stageDanger =
@@ -205,37 +231,57 @@ export function HomeScreen() {
   };
 
   const renderStatusChips = () => {
+    const denChipLabel =
+      denObj.kind === 'that'
+        ? !denRo
+          ? 'Đèn: —'
+          : stageRoom.lightOn
+            ? 'Đèn: Bật'
+            : 'Đèn tắt'
+        : stageRoom.lightOn
+          ? `Đèn ${r.lightBrightness}%`
+          : 'Đèn tắt';
+
+    const dhChipLabel =
+      dhObj.kind === 'that'
+        ? !dhRo
+          ? 'ĐH: —'
+          : stageRoom.acOn
+            ? 'ĐH: Bật'
+            : 'ĐH tắt'
+        : stageRoom.acOn
+          ? `ĐH ${r.acTemp}°C`
+          : 'ĐH tắt';
+
     if (r.id === 'living') {
       const thirdChip = r.tvOn
         ? { label: 'TV Bật', active: true }
-        : stageRoom.fanOn
+        : quatRo && stageRoom.fanOn
           ? { label: 'Quạt Bật', active: true }
           : { label: `Rèm ${r.curtainOpen}%`, active: r.curtainOpen > 0 };
       return (
         <>
-          <RoomStatusChip
-            label={stageRoom.lightOn ? `Đèn ${r.lightBrightness}%` : 'Đèn tắt'}
-            active={stageRoom.lightOn}
-          />
-          <RoomStatusChip
-            label={stageRoom.acOn ? `ĐH ${r.acTemp}°C` : 'ĐH tắt'}
-            active={stageRoom.acOn}
-          />
+          <RoomStatusChip label={denChipLabel} active={denRo && stageRoom.lightOn} />
+          <RoomStatusChip label={dhChipLabel} active={dhRo && stageRoom.acOn} />
           <RoomStatusChip label={thirdChip.label} active={thirdChip.active} />
         </>
       );
     }
     if (r.id === 'kitchen') {
+      const hutChipLabel =
+        quatObj.kind === 'that'
+          ? !quatRo
+            ? 'Hút: —'
+            : stageRoom.fanOn
+              ? 'Hút: Bật'
+              : 'Hút tắt'
+          : stageRoom.fanOn
+            ? `Hút C${r.hoodSpeed}`
+            : 'Hút tắt';
       return (
         <>
-          <RoomStatusChip
-            label={stageRoom.lightOn ? `Đèn ${r.lightBrightness}%` : 'Đèn tắt'}
-            active={stageRoom.lightOn}
-          />
-          <RoomStatusChip
-            label={stageRoom.fanOn ? `Hút C${r.hoodSpeed}` : 'Hút tắt'}
-            active={stageRoom.fanOn}
-          />
+          <RoomStatusChip label={denChipLabel} active={denRo && stageRoom.lightOn} />
+          <RoomStatusChip label={hutChipLabel} active={quatRo && stageRoom.fanOn} />
           <RoomStatusChip
             label={r.stoveOn ? `Bếp P${r.stoveLevel}` : 'Bếp tắt'}
             active={r.stoveOn}
@@ -246,7 +292,10 @@ export function HomeScreen() {
     if (r.id === 'hall') {
       return (
         <>
-          <RoomStatusChip label={`Đèn ${hallLightsOnCount}/3`} active={hallLightsOnCount > 0} />
+          <RoomStatusChip
+            label={denObj.kind === 'that' && !denRo ? 'Đèn: —' : `Đèn ${hallLightsOnCount}/3`}
+            active={hallLightsOnCount > 0}
+          />
           <RoomStatusChip
             label={r.hallDoorLocked ? 'Đã khóa' : 'Đang mở'}
             active={r.hallDoorLocked}
@@ -259,20 +308,21 @@ export function HomeScreen() {
         </>
       );
     }
+    const quatChipLabel =
+      quatObj.kind === 'that'
+        ? !quatRo
+          ? 'Quạt: —'
+          : stageRoom.fanOn
+            ? 'Quạt: Bật'
+            : 'Quạt tắt'
+        : stageRoom.fanOn
+          ? `Quạt Cấp ${r.fanSpeed}`
+          : 'Quạt tắt';
     return (
       <>
-        <RoomStatusChip
-          label={stageRoom.lightOn ? `Đèn ${r.lightBrightness}%` : 'Đèn tắt'}
-          active={stageRoom.lightOn}
-        />
-        <RoomStatusChip
-          label={stageRoom.fanOn ? `Quạt Cấp ${r.fanSpeed}` : 'Quạt tắt'}
-          active={stageRoom.fanOn}
-        />
-        <RoomStatusChip
-          label={stageRoom.acOn ? `ĐH ${r.acTemp}°C` : 'ĐH tắt'}
-          active={stageRoom.acOn}
-        />
+        <RoomStatusChip label={denChipLabel} active={denRo && stageRoom.lightOn} />
+        <RoomStatusChip label={quatChipLabel} active={quatRo && stageRoom.fanOn} />
+        <RoomStatusChip label={dhChipLabel} active={dhRo && stageRoom.acOn} />
       </>
     );
   };
@@ -291,7 +341,8 @@ export function HomeScreen() {
       const o = oThietBi(r.id, thietBiKey, demoBat);
       if (o.kind === 'that') {
         const ro = oThietBiRoRang(o);
-        const dangBatHien = oThietBiBatHienThi(o, demoBat);
+        const dangBatHien = ro ? oThietBiBatHienThi(o, false) : false;
+        const realSub = o.ghiChu || (ro ? (dangBatHien ? 'Đang bật' : 'Đang tắt') : 'Chưa rõ trạng thái');
         return (
           <QuickActionTile
             key={`${r.id}-${thietBiKey}`}
@@ -303,7 +354,7 @@ export function HomeScreen() {
             subtitleWarning={!ro}
             pending={o.dangCho}
             disabled={o.dangCho}
-            subtitle={o.ghiChu || demoSub}
+            subtitle={realSub}
             badge={
               <StatusPill
                 label="THẬT"
@@ -485,12 +536,148 @@ export function HomeScreen() {
       ? `Ngày ${dien.ngay}`
       : mqttStatus.state === 'da_noi'
         ? 'Chờ số từ broker'
-        : 'Chưa nối MQTT';
+        : mqttStatus.state === 'dang_noi'
+          ? 'Đang nối MQTT…'
+          : 'Chưa nối MQTT';
+
+  // O 1: Nuoc bon tren (AquaControl - du lieu that)
+  const bomFault = bomNuoc ? phanTichLoiBomNuoc(bomNuoc.fault) : null;
+  const bomLoiNghiemTrong = Boolean(
+    bomNuoc &&
+      (dangKhoaBom(bomNuoc) || bomApDangKhoa(bomNuoc) || bomFault?.mucDo === 'NGUY_HIEM'),
+  );
+  const bomOffline = ketNoiBom.state === 'bo_offline';
+  const bomPct = bomNuoc ? mucNuocPhanTram(bomNuoc) : null;
+  const bomLit = bomNuoc ? mucNuocLit(bomNuoc) : null;
+  const bomValueText =
+    bomPct !== null ? String(Math.round(bomPct)) : bomNuoc && bonDay(bomNuoc) ? 'Đầy' : '—';
+  const bomUnit = bomPct !== null ? '%' : undefined;
+  const bomColor =
+    bomLoiNghiemTrong || bomOffline
+      ? SH.Red
+      : ketNoiBom.state === 'so_cu' || ketNoiBom.state === 'loi'
+        ? SH.Amber
+        : SH.Cyan;
+  const bomSubText = bomLoiNghiemTrong
+    ? 'Bơm đang khoá lỗi!'
+    : bomOffline
+      ? 'Bo bơm offline'
+      : bomNuoc && bomChinhDangChay(bomNuoc)
+        ? 'Đang bơm lên bồn'
+        : bomNuoc && bomApDangChay(bomNuoc)
+          ? 'Bơm áp đang chạy'
+          : bomLit !== null && bomNuoc
+            ? `~${Math.round(bomLit)} L · ${nhanCheDoBon(bomNuoc.tankMode)}`
+            : ketNoiBom.state === 'chua_cau_hinh'
+              ? 'Chưa cấu hình bo bơm'
+              : ketNoiBom.state === 'truc_tiep'
+                ? `Chế độ ${nhanCheDoBon(bomNuoc?.tankMode)}`
+                : nhanKetNoiBom(ketNoiBom, kenhBom);
+
+  // O 2: Sac CUKTECH (BLE MQTT - du lieu that)
+  const cuktechMatNoi = cuktech.coSoThat && cuktechMatKetNoiThat(cuktech, nowMs);
+  const cuktechOat = cuktechTongOat(cuktech);
+  const cuktechSoCong = cuktechSoCongDangChay(cuktech);
+  const cuktechValueText =
+    !cuktech.coSoThat || cuktechMatNoi
+      ? '—'
+      : cuktechOat <= 0
+        ? '0'
+        : cuktechOat < 100
+          ? cuktechOat.toFixed(1)
+          : Math.round(cuktechOat).toString();
+  const cuktechUnit = cuktech.coSoThat && !cuktechMatNoi ? 'W' : undefined;
+  const cuktechColor = cuktechMatNoi
+    ? SH.Red
+    : !cuktech.coSoThat
+      ? SH.TextDim
+      : cuktechSoCong > 0
+        ? SH.Amber
+        : SH.Blue;
+  const cuktechSubText = !cuktech.coSoThat
+    ? 'Chưa có số BLE'
+    : cuktechMatNoi
+      ? 'Mất kết nối BLE'
+      : cuktechSoCong > 0
+        ? `${cuktechSoCong} cổng đang sạc`
+        : 'Chờ · 0 cổng sạc';
+
+  // O 4: Tong quan An toan (doc su co that, KHONG doc DemoData hay gasAlert mau)
+  const safety = (() => {
+    if (mqttGasAlert) {
+      return {
+        value: 'Cảnh báo',
+        color: SH.Red,
+        danger: true,
+        sub: mqttGasPpm !== null ? `Gas ${mqttGasPpm} ppm!` : 'Rò rỉ khí Gas!',
+        onClick: () => navigateDest('sensors'),
+      };
+    }
+    if (bomLoiNghiemTrong || bomOffline) {
+      return {
+        value: 'Sự cố',
+        color: SH.Red,
+        danger: true,
+        sub: bomOffline ? 'Bo bơm mất kết nối' : 'Bơm đang khoá lỗi',
+        onClick: () => navigateDest('automation'),
+      };
+    }
+    if (mqttStatus.state === 'loi') {
+      return {
+        value: 'Mất MQTT',
+        color: SH.Red,
+        danger: true,
+        sub: 'Kiểm tra máy chủ',
+        onClick: () => navigateDest('server'),
+      };
+    }
+    if (mqttStatus.state !== 'da_noi') {
+      return {
+        value: 'Chờ nối',
+        color: SH.Amber,
+        danger: false,
+        sub: mqttStatus.state === 'dang_noi' ? 'Đang kết nối MQTT…' : 'Chưa nối MQTT',
+        onClick: () => navigateDest('settings'),
+      };
+    }
+    return {
+      value: 'An toàn',
+      color: SH.Green,
+      danger: false,
+      sub:
+        cameraRecorder.online === true && cameraRecorder.detectPersonEnabled === true
+          ? 'Đang canh người · Ổn'
+          : 'MQTT ổn · Không sự cố',
+      onClick: () => navigateDest('server'),
+    };
+  })();
 
   const realCount = congtac.danhSach.length;
   const realOnline = congtac.danhSach.filter((tb) => congtac.trangThai[tb.ma]?.online).length;
-  const wifiPreview = wifi.devices.slice(0, 7);
-  const wifiExtraCount = Math.max(0, wifi.devices.length - wifiPreview.length);
+  const headerSubText =
+    realCount > 0
+      ? `${realOnline}/${realCount} công tắc thật · Bridge ${isBridgeSong(congtac) ? 'sống' : 'tắt'}`
+      : mqttStatus.state === 'da_noi'
+        ? 'MQTT đã nối · Chưa thấy công tắc thật'
+        : mqttStatus.state === 'dang_noi'
+          ? 'Đang kết nối MQTT…'
+          : mqttStatus.state === 'loi'
+            ? 'Mất kết nối MQTT'
+            : 'Chưa cấu hình MQTT';
+
+  const realWifiDevices = wifi.isRealData
+    ? [...wifi.devices].sort((a, b) => Number(b.isOnline) - Number(a.isOnline))
+    : [];
+  const wifiPreview = realWifiDevices.slice(0, 7);
+  const wifiExtraCount = Math.max(0, realWifiDevices.length - wifiPreview.length);
+  const wifiMetricText =
+    wifi.info.downloadMbps !== null
+      ? `↓ ${wifi.info.downloadMbps.toFixed(1)} Mbps`
+      : wifi.info.uptimeDays > 0 || wifi.info.uptimeHours > 0
+        ? `Uptime ${wifi.info.uptimeDays}d ${wifi.info.uptimeHours}h`
+        : wifi.info.ipRouter
+          ? `Router ${wifi.info.ipRouter}`
+          : '—';
 
   return (
     <div className="flex flex-col gap-2.5 lg:h-full lg:overflow-hidden">
@@ -508,12 +695,7 @@ export function HomeScreen() {
               </div>
               <div className="text-sm font-bold text-[#E6EDF7] mt-0.5">{clk.greeting}</div>
               <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                {realCount === 0 && <DemoBadge label="DỮ LIỆU MẪU" />}
-                <span className="text-[11px] text-[#8A9BB8] truncate">
-                  {realCount > 0
-                    ? `${realOnline}/${realCount} công tắc thật · Bridge ${isBridgeSong(congtac) ? 'sống' : 'tắt'}`
-                    : DemoData.systemStatus}
-                </span>
+                <span className="text-[11px] text-[#8A9BB8] truncate">{headerSubText}</span>
               </div>
             </div>
 
@@ -537,27 +719,25 @@ export function HomeScreen() {
           </div>
         </SmartCard>
 
-        {/* 4 Summary StatTiles */}
+        {/* 4 Summary StatTiles (100% real data) */}
         <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <StatTile
-            label="Nhiệt độ trong nhà"
-            value={DemoData.indoorTemp}
-            unit="°C"
-            color={SH.Red}
-            icon={<Thermometer size={15} />}
-            subtitle="Phòng khách"
-            badge={<DemoBadge />}
-            onClick={() => navigateDest('stats')}
+            label="Nước bồn trên"
+            value={bomValueText}
+            unit={bomUnit}
+            color={bomColor}
+            icon={<Droplets size={15} />}
+            subtitle={bomSubText}
+            onClick={() => navigateDest('automation')}
           />
           <StatTile
-            label="Độ ẩm"
-            value={DemoData.humidity}
-            unit="%"
-            color={SH.Cyan}
-            icon={<Droplets size={15} />}
-            subtitle="Mức dễ chịu"
-            badge={<DemoBadge />}
-            onClick={() => navigateDest('stats')}
+            label="Sạc CUKTECH"
+            value={cuktechValueText}
+            unit={cuktechUnit}
+            color={cuktechColor}
+            icon={<BatteryCharging size={15} />}
+            subtitle={cuktechSubText}
+            onClick={() => navigateDest('sensors')}
           />
           <StatTile
             label="Điện gần nhất"
@@ -570,12 +750,11 @@ export function HomeScreen() {
           />
           <StatTile
             label="Tổng quan An toàn"
-            value={gasDanger ? 'CẢNH BÁO' : DemoData.safetyLabel}
-            color={gasDanger ? SH.Red : SH.Green}
-            icon={gasDanger ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
-            subtitle={gasDanger ? `Gas ${kitchenRoom?.gasPpm} ppm!` : 'Không rò rỉ · Cửa khóa'}
-            badge={!gasDanger ? <DemoBadge /> : undefined}
-            onClick={() => openRoomDetail(gasDanger ? 'kitchen' : 'hall')}
+            value={safety.value}
+            color={safety.color}
+            icon={safety.danger ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
+            subtitle={safety.sub}
+            onClick={safety.onClick}
           />
         </div>
       </div>
@@ -757,48 +936,82 @@ export function HomeScreen() {
             <div className="shrink-0">{renderRoomQuickActions()}</div>
           </SmartCard>
 
-          {/* Bottom Strip: WiFi gia đình + Thiết bị đã kết nối (matching HomeScreen.kt) */}
+          {/* Bottom Strip: WiFi gia đình + Thiết bị đã kết nối (KHONG bia so khi chua co MQTT) */}
           <div className="shrink-0 grid grid-cols-1 md:grid-cols-12 gap-2.5">
             <SmartCard className="md:col-span-5 flex flex-col justify-between gap-2 p-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <IconBadge color={wifi.info.isConnected ? SH.Teal : SH.Red} size={30}>
-                    <Wifi size={15} />
-                  </IconBadge>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-[#E6EDF7]">WiFi gia đình</span>
-                      {!wifi.isRealData && <DemoBadge />}
+              {!wifi.isRealData ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <IconBadge color={SH.TextDim} size={30}>
+                        <Wifi size={15} />
+                      </IconBadge>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#E6EDF7]">WiFi gia đình</div>
+                        <div className="text-[11px] text-[#8A9BB8] truncate">
+                          Chưa nhận dữ liệu từ wifi_collector
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[#8A9BB8] truncate">
-                      {wifi.info.ssid} · Bảo mật {wifi.info.security}
-                    </div>
+                    <StatusPill label="Chưa có số" color={SH.TextDim} />
                   </div>
-                </div>
-                <StatusPill
-                  label={wifi.info.isConnected ? 'Đã kết nối' : 'Mất kết nối'}
-                  color={wifi.info.isConnected ? SH.Green : SH.Red}
-                />
-              </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#253459] text-[11px]">
-                <span className="text-[#8A9BB8] truncate">
-                  {wifi.info.signalLabel} · Tốc độ <b className="font-mono-num text-[#E6EDF7]">{wifi.info.speedMbps} Mbps</b>
-                </span>
-                <button
-                  type="button"
-                  onClick={openWifi}
-                  className="font-semibold text-[#14B8A6] hover:underline shrink-0 cursor-pointer"
-                >
-                  Cài đặt WiFi →
-                </button>
-              </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#253459] text-[11px]">
+                    <span className="text-[#8A9BB8] truncate">
+                      {mqttStatus.state === 'da_noi' ? 'Đang chờ topic wifi/#' : 'Chưa nối broker MQTT'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openWifi}
+                      className="font-semibold text-[#14B8A6] hover:underline shrink-0 cursor-pointer"
+                    >
+                      Cài đặt WiFi →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <IconBadge color={wifi.info.isConnected ? SH.Teal : SH.Red} size={30}>
+                        <Wifi size={15} />
+                      </IconBadge>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#E6EDF7]">WiFi gia đình</div>
+                        <div className="text-[11px] text-[#8A9BB8] truncate">
+                          {wifi.info.ssid} · Bảo mật {wifi.info.security}
+                        </div>
+                      </div>
+                    </div>
+                    <StatusPill
+                      label={wifi.info.isConnected ? 'Đã kết nối' : 'Mất kết nối'}
+                      color={wifi.info.isConnected ? SH.Green : SH.Red}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#253459] text-[11px]">
+                    <span className="text-[#8A9BB8] truncate">
+                      {wifi.info.isConnected ? 'Ổn định' : 'Mất Internet'} ·{' '}
+                      <b className="font-mono-num text-[#E6EDF7]">{wifiMetricText}</b>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openWifi}
+                      className="font-semibold text-[#14B8A6] hover:underline shrink-0 cursor-pointer"
+                    >
+                      Cài đặt WiFi →
+                    </button>
+                  </div>
+                </>
+              )}
             </SmartCard>
 
             <SmartCard className="md:col-span-7 flex flex-col justify-between gap-2 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#E6EDF7]">
-                  Thiết bị đã kết nối ({wifi.devices.length})
+                  {wifi.isRealData
+                    ? `Thiết bị đã kết nối (${realWifiDevices.length})`
+                    : 'Thiết bị đã kết nối (—)'}
                 </span>
                 <button
                   type="button"
@@ -809,46 +1022,58 @@ export function HomeScreen() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                {wifiPreview.map((dev, idx) => {
-                  const col = WIFI_BADGE_COLORS[idx % WIFI_BADGE_COLORS.length];
-                  return (
+              {!wifi.isRealData ? (
+                <div className="flex items-center justify-center py-2 text-[11px] text-[#8A9BB8]">
+                  Chưa có danh sách thiết bị thật từ router
+                </div>
+              ) : realWifiDevices.length === 0 ? (
+                <div className="flex items-center justify-center py-2 text-[11px] text-[#8A9BB8]">
+                  Chưa có thiết bị nào đang kết nối WiFi
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  {wifiPreview.map((dev, idx) => {
+                    const col = dev.isOnline
+                      ? WIFI_BADGE_COLORS[idx % WIFI_BADGE_COLORS.length]
+                      : SH.TextDim;
+                    return (
+                      <button
+                        key={dev.id}
+                        type="button"
+                        onClick={openWifi}
+                        className="flex flex-col items-center gap-1 min-w-[56px] max-w-[66px] shrink-0 cursor-pointer group"
+                        title={`${dev.name} (${dev.ip})`}
+                      >
+                        <div
+                          className="flex h-8 w-8 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
+                          style={{
+                            backgroundColor: tint(col, 0.16),
+                            border: `1px solid ${tint(col, 0.36)}`,
+                            color: col,
+                          }}
+                        >
+                          <WifiDevIcon icon={dev.icon} size={15} />
+                        </div>
+                        <span className="w-full text-[10px] text-[#94A3B8] truncate text-center">
+                          {dev.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {wifiExtraCount > 0 && (
                     <button
-                      key={dev.id}
                       type="button"
                       onClick={openWifi}
-                      className="flex flex-col items-center gap-1 min-w-[56px] max-w-[66px] shrink-0 cursor-pointer group"
-                      title={`${dev.name} (${dev.ip})`}
+                      className="flex flex-col items-center gap-1 min-w-[54px] shrink-0 cursor-pointer"
                     >
-                      <div
-                        className="flex h-8 w-8 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
-                        style={{
-                          backgroundColor: tint(col, 0.16),
-                          border: `1px solid ${tint(col, 0.36)}`,
-                          color: col,
-                        }}
-                      >
-                        <WifiDevIcon icon={dev.icon} size={15} />
+                      <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#253459] bg-[#0E1627] font-mono-num text-[11px] font-bold text-[#CBD5E1]">
+                        +{wifiExtraCount}
                       </div>
-                      <span className="w-full text-[10px] text-[#94A3B8] truncate text-center">
-                        {dev.name}
-                      </span>
+                      <span className="text-[10px] text-[#8A9BB8]">Khác</span>
                     </button>
-                  );
-                })}
-                {wifiExtraCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={openWifi}
-                    className="flex flex-col items-center gap-1 min-w-[54px] shrink-0 cursor-pointer"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#253459] bg-[#0E1627] font-mono-num text-[11px] font-bold text-[#CBD5E1]">
-                      +{wifiExtraCount}
-                    </div>
-                    <span className="text-[10px] text-[#8A9BB8]">Khác</span>
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </SmartCard>
           </div>
         </div>

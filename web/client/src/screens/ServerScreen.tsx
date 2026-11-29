@@ -22,7 +22,6 @@ import {
 import { ArcGauge, ThinBar } from '../components/Charts.js';
 import {
   ContainerIcon,
-  DemoBadge,
   FlatButton,
   IconBadge,
   SectionHeader,
@@ -42,6 +41,8 @@ export function ServerScreen() {
   const {
     server,
     config,
+    mqttStatus,
+    gatewayOnline,
     adminLockEnabled,
     adminUnlocked,
     requireAdminPin,
@@ -53,7 +54,7 @@ export function ServerScreen() {
     refreshDockerContainers,
     controlDockerContainer,
   } = useSmartHome();
-  const { info, metric, containers, temps, power, days, capNhat, isRealData } = server;
+  const { info, metric, containers, temps, power, days, capNhat, isRealData, hasInfo, hasMetric } = server;
   const [cockpitRemoteUrl, setCockpitRemoteUrl] = useState<string | null>(null);
   const [sortByLoad, setSortByLoad] = useState(false);
   const [refreshingDocker, setRefreshingDocker] = useState(false);
@@ -136,7 +137,7 @@ export function ServerScreen() {
   };
 
   const maxDayWh = days.length > 0 ? Math.max(...days.map((d) => d.wh), 0.01) : 1;
-  const cpuTemp = metric.cpuTempC;
+  const cpuTemp = hasMetric ? metric.cpuTempC : null;
   const cpuTempColor =
     cpuTemp === null
       ? SH.TextDim
@@ -145,7 +146,16 @@ export function ServerScreen() {
         : cpuTemp >= 60
           ? SH.Amber
           : SH.Green;
-  const hostRamMb = info.ramTotalGb > 0 ? info.ramTotalGb * 1024 : 16384;
+  const hostRamMb = hasInfo && info.ramTotalGb > 0 ? info.ramTotalGb * 1024 : 16384;
+  const emptyReason = !gatewayOnline
+    ? 'Mất kết nối tới Gateway web. Kiểm tra dịch vụ smarthome-web trên máy chủ.'
+    : mqttStatus.state === 'chua_cau_hinh'
+      ? 'Chưa cấu hình Broker MQTT. Vào Cài đặt → Broker MQTT để kết nối máy chủ.'
+      : mqttStatus.state === 'dang_noi'
+        ? 'Đang kết nối tới Broker MQTT để đọc dữ liệu server/#…'
+        : mqttStatus.state === 'loi'
+          ? `Mất kết nối Broker MQTT: ${mqttStatus.moTa}`
+          : 'Đã nối Broker MQTT nhưng chưa nhận gói tin từ server_collector (server/#).';
 
   return (
     <div className="flex flex-col gap-2.5 lg:h-full lg:overflow-hidden">
@@ -157,17 +167,23 @@ export function ServerScreen() {
           </IconBadge>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-bold text-[#E6EDF7]">{info.hostname}</h2>
-              {!isRealData ? <DemoBadge /> : <StatusPill label="Dữ liệu thật MQTT" color={SH.Green} />}
+              <h2 className="text-sm font-bold text-[#E6EDF7]">{info.hostname || 'serverubuntu'}</h2>
+              {!isRealData ? (
+                <StatusPill label="CHƯA CÓ SỐ" color={SH.Amber} />
+              ) : (
+                <StatusPill label="Dữ liệu thật MQTT" color={SH.Green} />
+              )}
             </div>
             <p className="text-[11px] text-[#8A9BB8]">
-              {info.os} · Kernel {info.kernel} · {info.cpuModel} ({info.cpuCores} nhân)
+              {hasInfo
+                ? `${info.os || '—'} · Kernel ${info.kernel || '—'} · ${info.cpuModel || '—'} (${info.cpuCores} nhân)`
+                : 'Chưa có thông tin hệ thống từ server/info'}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8A9BB8]">
           <span className="rounded-xl bg-[#0E1627] border border-[#253459] px-2.5 py-1 font-mono-num">
-            Uptime: {info.uptimeDays}d {info.uptimeHours}h
+            {hasInfo ? `Uptime: ${info.uptimeDays}d ${info.uptimeHours}h` : 'Uptime: —'}
           </span>
           {capNhat && (
             <span className="rounded-xl bg-[#0E1627] border border-[#253459] px-2.5 py-1">
@@ -192,44 +208,61 @@ export function ServerScreen() {
         </div>
       </SmartCard>
 
+      {!isRealData && (
+        <SmartCard className="shrink-0 p-2.5 border-[#F59E0B]/40">
+          <div className="text-xs font-semibold text-[#E6EDF7]">Chưa có số liệu thật từ máy chủ</div>
+          <div className="text-[11px] text-[#F59E0B] mt-0.5">{emptyReason}</div>
+        </SmartCard>
+      )}
+
       {/* Row 1: 4 Resource KPI Gauges (CPU, RAM, Disk, Nhiệt độ CPU) */}
       <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <SmartCard className="flex flex-col items-center justify-between gap-1.5 p-2.5">
           <ArcGauge
             size={112}
-            fraction={metric.cpuPercent / 100}
-            valueText={`${metric.cpuPercent.toFixed(0)}%`}
+            fraction={hasMetric ? metric.cpuPercent / 100 : 0}
+            valueText={hasMetric ? `${metric.cpuPercent.toFixed(0)}%` : '—'}
             label="Tải CPU"
-            color={metric.cpuPercent > 80 ? SH.Red : SH.Blue}
+            color={!hasMetric ? SH.TextDim : metric.cpuPercent > 80 ? SH.Red : SH.Blue}
           />
           <div className="text-[11px] text-[#8A9BB8] font-mono-num text-center">
-            Load: {metric.load1.toFixed(2)} · {metric.load5.toFixed(2)} · {metric.load15.toFixed(2)}
+            {hasMetric
+              ? `Load: ${metric.load1.toFixed(2)} · ${metric.load5.toFixed(2)} · ${metric.load15.toFixed(2)}`
+              : 'Load: —'}
           </div>
         </SmartCard>
 
         <SmartCard className="flex flex-col items-center justify-between gap-1.5 p-2.5">
           <ArcGauge
             size={112}
-            fraction={metric.ramPercent / 100}
-            valueText={`${metric.ramPercent.toFixed(0)}%`}
+            fraction={hasMetric ? metric.ramPercent / 100 : 0}
+            valueText={hasMetric ? `${metric.ramPercent.toFixed(0)}%` : '—'}
             label="RAM"
-            color={SH.Purple}
+            color={hasMetric ? SH.Purple : SH.TextDim}
           />
           <div className="text-[11px] text-[#8A9BB8] font-mono-num text-center">
-            {metric.ramUsedGb.toFixed(1)} / {info.ramTotalGb} GB
+            {!hasMetric
+              ? '—'
+              : hasInfo && info.ramTotalGb > 0
+                ? `${metric.ramUsedGb.toFixed(1)} / ${info.ramTotalGb} GB`
+                : `${metric.ramUsedGb.toFixed(1)} GB`}
           </div>
         </SmartCard>
 
         <SmartCard className="flex flex-col items-center justify-between gap-1.5 p-2.5">
           <ArcGauge
             size={112}
-            fraction={metric.diskPercent / 100}
-            valueText={`${metric.diskPercent.toFixed(0)}%`}
+            fraction={hasMetric ? metric.diskPercent / 100 : 0}
+            valueText={hasMetric ? `${metric.diskPercent.toFixed(0)}%` : '—'}
             label="Ổ đĩa"
-            color={SH.Teal}
+            color={hasMetric ? SH.Teal : SH.TextDim}
           />
           <div className="text-[11px] text-[#8A9BB8] font-mono-num text-center">
-            {metric.diskUsedGb} / {info.diskTotalGb} GB
+            {!hasMetric
+              ? '—'
+              : hasInfo && info.diskTotalGb > 0
+                ? `${metric.diskUsedGb} / ${info.diskTotalGb} GB`
+                : `${metric.diskUsedGb} GB`}
           </div>
         </SmartCard>
 
@@ -263,7 +296,9 @@ export function ServerScreen() {
             <div className="flex items-center justify-between rounded-xl bg-[#0E1627] border border-[#253459] px-2.5 py-1.5">
               <span className="font-sans text-[#8A9BB8]">Mạng ↓ / ↑</span>
               <span className="font-bold text-[#E6EDF7]">
-                {metric.netRxMbps.toFixed(1)} / {metric.netTxMbps.toFixed(1)} Mbps
+                {hasMetric
+                  ? `${metric.netRxMbps.toFixed(1)} / ${metric.netTxMbps.toFixed(1)} Mbps`
+                  : '—'}
               </span>
             </div>
 
@@ -360,9 +395,11 @@ export function ServerScreen() {
           <SectionHeader
             title="Docker Containers"
             subtitle={
-              totalContainerRamMb > 0
-                ? `${runningCount}/${containers.length} chạy · ${formatMemMb(totalContainerRamMb)} RAM`
-                : `${runningCount}/${containers.length} đang chạy`
+              containers.length === 0
+                ? 'Chưa có dữ liệu container'
+                : totalContainerRamMb > 0
+                  ? `${runningCount}/${containers.length} chạy · ${formatMemMb(totalContainerRamMb)} RAM`
+                  : `${runningCount}/${containers.length} đang chạy`
             }
             action={
               <div className="flex items-center gap-1.5">

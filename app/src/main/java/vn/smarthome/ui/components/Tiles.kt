@@ -49,33 +49,74 @@ fun StatTile(
     label: String,
     color: Color,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
-    SmartCard(modifier = modifier, padding = 6.dp) {
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            IconBadge(icon, color, size = 28.dp, iconSize = 16.dp)
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, style = SHType.Value, color = SH.Text, maxLines = 1)
-                if (unit.isNotEmpty()) {
+    SmartCard(modifier = modifier, padding = if (subtitle != null) 8.dp else 6.dp, onClick = onClick) {
+        if (subtitle == null) {
+            Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                IconBadge(icon, color, size = 28.dp, iconSize = 16.dp)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(value, style = SHType.Value, color = SH.Text, maxLines = 1)
+                    if (unit.isNotEmpty()) {
+                        Text(
+                            unit,
+                            style = SHType.Label,
+                            color = SH.TextDim,
+                            modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
+                        )
+                    }
+                }
+                Text(
+                    label,
+                    style = SHType.Caption,
+                    color = SH.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(icon, color, size = 24.dp, iconSize = 14.dp)
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        unit,
-                        style = SHType.Label,
+                        label,
+                        style = SHType.Caption,
                         color = SH.TextDim,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(value, style = SHType.Value, color = SH.Text, maxLines = 1)
+                        if (unit.isNotEmpty()) {
+                            Text(
+                                unit,
+                                style = SHType.Label,
+                                color = SH.TextDim,
+                                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        subtitle,
+                        style = SHType.Caption,
+                        color = SH.TextOff,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Text(
-                label,
-                style = SHType.Caption,
-                color = SH.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -90,25 +131,42 @@ fun QuickActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    badgeText: String? = null,
+    badgeColor: Color = SH.Amber,
+    unknownState: Boolean = false,
 ) {
-    val circle by animateColorAsState(if (on) color else SH.Card2, label = "quickCircle")
-    val fg by animateColorAsState(if (on) Color.White else SH.TextOff, label = "quickFg")
-    val circleSize = if (subtitle != null) 38.dp else 40.dp
-    val iconSize = if (subtitle != null) 20.dp else 21.dp
+    val active = on && !unknownState
+    val circle by animateColorAsState(if (active) color else SH.Card2, label = "quickCircle")
+    val fg by animateColorAsState(if (active) Color.White else SH.TextOff, label = "quickFg")
+    val circleSize = if (subtitle != null) 36.dp else 40.dp
+    val iconSize = if (subtitle != null) 19.dp else 21.dp
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(Dim.CardRadius))
-            .background(if (on) color.tint(0.10f) else SH.Card)
+            .background(if (active) color.tint(0.10f) else SH.Card)
             .border(
                 Dim.BorderWidth,
-                if (on) color.tint(0.45f) else SH.Border,
+                if (active) color.tint(0.45f) else SH.Border,
                 RoundedCornerShape(Dim.CardRadius),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
+        if (badgeText != null) {
+            Text(
+                text = badgeText,
+                style = SHType.Caption,
+                color = badgeColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(badgeColor.tint(0.16f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(circleSize).clip(CircleShape).background(circle),
@@ -116,11 +174,11 @@ fun QuickActionTile(
             ) {
                 Icon(icon, null, tint = fg, modifier = Modifier.size(iconSize))
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 label,
                 style = SHType.Label,
-                color = if (on) SH.Text else SH.TextDim,
+                color = if (active) SH.Text else SH.TextDim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -129,7 +187,11 @@ fun QuickActionTile(
                 Text(
                     subtitle,
                     style = SHType.Caption,
-                    color = if (on) color else SH.TextOff,
+                    color = when {
+                        unknownState -> SH.Amber
+                        active -> color
+                        else -> SH.TextOff
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

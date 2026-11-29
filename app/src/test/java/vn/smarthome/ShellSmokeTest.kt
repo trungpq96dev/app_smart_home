@@ -209,7 +209,13 @@ class ShellSmokeTest {
         rule.onNodeWithText("Server").performClick()
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithText("Máy chủ serverubuntu").assertIsDisplayed()
+        rule.onNodeWithText("CHƯA CÓ SỐ").assertIsDisplayed()
+        rule.onNodeWithText("Chưa có số liệu thật từ máy chủ").assertIsDisplayed()
         rule.onNodeWithText("Tài nguyên").assertIsDisplayed()
+        // Khong bia so gia tu DemoData khi chua co MQTT
+        assertEquals(0, rule.onAllNodesWithText("Ubuntu 24.04 LTS").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("12.13 V").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("2026-11-19").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -524,5 +530,119 @@ class ShellSmokeTest {
         rule.onNodeWithText("T3").performClick()
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithText("Sản lượng ngày gần nhất").assertIsDisplayed()
+    }
+
+    @Test
+    fun trang_chu_khong_bia_so_khi_chua_co_du_lieu_va_hien_dung_so_that() {
+        // 1. Khi chua co du lieu that -> khong duoc hien so mau 26.5 / 1.25 / SmartHome_5G
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            SmartHomeTheme {
+                vn.smarthome.ui.screens.HomeScreen(
+                    state = HomeState(),
+                    weather = vn.smarthome.data.thoitiet.ThoiTietUi.DangTai,
+                    onSelectRoom = {},
+                    onOpenRoom = {},
+                    onQuick = {},
+                    onOpenStats = {},
+                    onRefreshWeather = {},
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("Nước bồn trên").assertIsDisplayed()
+        rule.onNodeWithText("Sạc CUKTECH").assertIsDisplayed()
+        rule.onNodeWithText("Điện gần nhất").assertIsDisplayed()
+        rule.onNodeWithText("Tổng quan An toàn").assertIsDisplayed()
+        rule.onNodeWithText("Chưa nhận dữ liệu từ wifi_collector").assertIsDisplayed()
+        rule.onNodeWithText("Thiết bị đã kết nối (—)").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("26.5").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("1.25").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("SmartHome_5G", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun trang_chu_hien_du_lieu_that_bom_cuktech_dien_wifi_va_cong_tac() {
+        val nowMs = System.currentTimeMillis()
+        val bom = BomNuocState(lvl = 68.0, litres = 1020.0, tankMode = "auto", locked = 0, bstLock = 0)
+        val cuktech = vn.smarthome.data.cuktech.CuktechState.gop(
+            vn.smarthome.data.cuktech.CuktechState(),
+            vn.smarthome.data.cuktech.CuktechTopic.STATUS,
+            """{"connected":true,"authenticated":true,"ports":{"1":{"voltage":20.0,"current":2.3,"power":46.0,"active":true,"protocol":"PD","enabled":true},"4":{"voltage":5.0,"current":0.34,"power":1.7,"active":true,"protocol":"5V","enabled":true}}}""",
+            nowMs,
+        )
+        val dien = DienState(ngaySanLuong = 7.4, ngay = "2026-11-28")
+        val wifi = vn.smarthome.data.wifi.WifiState(
+            info = vn.smarthome.data.wifi.WifiInfo(
+                ssid = "NhaThat_2.4G",
+                security = "WPA2",
+                speedMbps = 0,
+                uptimeDays = 4,
+                uptimeHours = 6,
+                isConnected = true,
+            ),
+            devices = listOf(
+                vn.smarthome.data.wifi.WifiDevice(
+                    id = "aa:bb",
+                    name = "TabA7",
+                    icon = Icons.Filled.Widgets,
+                    ip = "192.168.0.101",
+                    isOnline = true,
+                    downloadMB = 0f,
+                    uploadMB = 0f,
+                ),
+            ),
+            isRealData = true,
+        )
+        var ct = vn.smarthome.data.congtac.CongTacState.gop(
+            vn.smarthome.data.congtac.CongTacState(),
+            vn.smarthome.data.congtac.CongTacTopic.TRANG_THAI,
+            "online",
+        )
+        ct = vn.smarthome.data.congtac.CongTacState.gop(
+            ct,
+            vn.smarthome.data.congtac.CongTacTopic.INFO,
+            """{"thiet_bi":[{"id":"bed1_den","phong":"bed1","loai":"den","ten":"Đèn Phòng ngủ 1","driver":"tuya"}]}""",
+        )
+        ct = vn.smarthome.data.congtac.CongTacState.gop(
+            ct,
+            vn.smarthome.data.congtac.CongTacTopic.TIEN_TO_TB + "bed1_den",
+            """{"online":true,"is_on":true}""",
+        )
+
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            SmartHomeTheme {
+                vn.smarthome.ui.screens.HomeScreen(
+                    state = HomeState(selectedRoom = 1),
+                    weather = vn.smarthome.data.thoitiet.ThoiTietUi.DangTai,
+                    wifi = wifi,
+                    onSelectRoom = {},
+                    onOpenRoom = {},
+                    onQuick = {},
+                    onOpenStats = {},
+                    onRefreshWeather = {},
+                    congTac = ct,
+                    dien = dien,
+                    ketNoi = KetNoi.DaNoi,
+                    bomNuoc = bom,
+                    ketNoiBom = TrangThaiKetNoiBom.TrucTiep(KenhBomNuoc.LAN, 1),
+                    cuktech = cuktech,
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        rule.onNodeWithText("68").assertIsDisplayed()
+        rule.onNodeWithText("47.7").assertIsDisplayed()
+        rule.onNodeWithText("2 cổng đang sạc").assertIsDisplayed()
+        rule.onNodeWithText("7.40").assertIsDisplayed()
+        rule.onNodeWithText("An toàn").assertIsDisplayed()
+        rule.onNodeWithText("SSID: NhaThat_2.4G").assertIsDisplayed()
+        rule.onNodeWithText("Uptime 4d 6h").assertIsDisplayed()
+        rule.onNodeWithText("Thiết bị đã kết nối (1)").assertIsDisplayed()
+        // Cong tac den bed1 la THAT -> hien "Đang bật", khong bia "100%"
+        rule.onNodeWithText("Đang bật").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("100%").fetchSemanticsNodes().size)
     }
 }

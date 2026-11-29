@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.json.JSONArray
 import org.json.JSONObject
-import vn.smarthome.data.DemoData
 
 /** Danh sach topic MQTT cua may chu serverubuntu. */
 object ServerTopic {
@@ -25,33 +24,33 @@ object ServerTopic {
     const val CAP_NHAT = "server/capnhat"
 }
 
-/** Thong tin tinh cua may chu (it doi). */
+/** Thong tin tinh cua may chu (khoi tao rong, KHONG bia so khi chua co MQTT). */
 data class ServerInfo(
-    val hostname: String = "serverubuntu",
-    val os: String = "Ubuntu 24.04 LTS",
-    val kernel: String = "6.8.0-generic",
-    val cpuModel: String = "Intel Core i5",
-    val cpuCores: Int = 4,
-    val ramTotalGb: Float = 16f,
-    val diskTotalGb: Float = 256f,
-    val uptimeDays: Int = 3,
-    val uptimeHours: Int = 7,
+    val hostname: String = "",
+    val os: String = "",
+    val kernel: String = "",
+    val cpuModel: String = "",
+    val cpuCores: Int = 0,
+    val ramTotalGb: Float = 0f,
+    val diskTotalGb: Float = 0f,
+    val uptimeDays: Int = 0,
+    val uptimeHours: Int = 0,
 )
 
-/** So do tuc thoi (CPU/RAM/o dia/nhiet do/mang). */
+/** So do tuc thoi (CPU/RAM/o dia/nhiet do/mang). Mac dinh rong/null, KHONG bia so. */
 data class ServerMetric(
-    val cpuPercent: Float = 18f,
-    val ramUsedGb: Float = 5.4f,
-    val ramPercent: Float = 34f,
-    val diskUsedGb: Float = 96f,
-    val diskPercent: Float = 38f,
+    val cpuPercent: Float = 0f,
+    val ramUsedGb: Float = 0f,
+    val ramPercent: Float = 0f,
+    val diskUsedGb: Float = 0f,
+    val diskPercent: Float = 0f,
     /** null = may khong co cam bien nhiet do; man hinh hien "—", khong bia so. */
-    val cpuTempC: Float? = 46f,
-    val load1: Float = 0.35f,
-    val load5: Float = 0.42f,
-    val load15: Float = 0.38f,
-    val netRxMbps: Float = 1.8f,
-    val netTxMbps: Float = 0.6f,
+    val cpuTempC: Float? = null,
+    val load1: Float = 0f,
+    val load5: Float = 0f,
+    val load15: Float = 0f,
+    val netRxMbps: Float = 0f,
+    val netTxMbps: Float = 0f,
 )
 
 /** Mot container Docker dang co tren may chu. */
@@ -79,13 +78,13 @@ data class ServerTemp(
 
 /** Dien nang: pin + RAPL CPU. null = khong doc duoc (khong bia). */
 data class ServerPower(
-    val batVoltageV: Float? = 12.13f,
-    val batCurrentA: Float? = 0f,
-    val batPowerW: Float? = 0f,
-    val batStatus: String? = "Full",
-    val cpuPackageW: Float? = 4.2f,
-    val cpuCoreW: Float? = 2.1f,
-    val cpuUncoreW: Float? = 0f,
+    val batVoltageV: Float? = null,
+    val batCurrentA: Float? = null,
+    val batPowerW: Float? = null,
+    val batStatus: String? = null,
+    val cpuPackageW: Float? = null,
+    val cpuCoreW: Float? = null,
+    val cpuUncoreW: Float? = null,
 )
 
 /** Dien nang CPU + khoang nhiet do trong mot ngay. */
@@ -96,18 +95,26 @@ data class ServerDay(
     val tempMax: Float?,
 )
 
-/** Trang thai toan bo man Server (ho tro ca du lieu mau va du lieu that tu MQTT). */
+/**
+ * Trang thai toan bo man Server — khoi tao RONG, chi doc du lieu that tu MQTT (`server/#`).
+ *
+ * Khong bao gio nap so gia tu DemoData: khi mat ket noi hoac tung topic chua ve,
+ * man hinh hien "—" va bao ro ly do thay vi tron lan so mau voi so that.
+ */
 data class ServerState(
-    val info: ServerInfo = DemoData.serverInfo(),
-    val metric: ServerMetric = DemoData.serverMetric(),
-    val containers: List<ServerContainer> = DemoData.serverContainers(),
-    val temps: List<ServerTemp> = DemoData.serverTemps(),
-    val tempMinToday: Float? = 37f,
-    val tempMaxToday: Float? = 47f,
-    val power: ServerPower = DemoData.serverPower(),
-    val days: List<ServerDay> = DemoData.serverDays(),
+    val info: ServerInfo = ServerInfo(),
+    val metric: ServerMetric = ServerMetric(),
+    val containers: List<ServerContainer> = emptyList(),
+    val temps: List<ServerTemp> = emptyList(),
+    val tempMinToday: Float? = null,
+    val tempMaxToday: Float? = null,
+    val power: ServerPower = ServerPower(),
+    val days: List<ServerDay> = emptyList(),
     val capNhat: String? = null,
     val isRealData: Boolean = false,
+    val hasInfo: Boolean = false,
+    val hasMetric: Boolean = false,
+    val hasPower: Boolean = false,
 ) {
     companion object {
         fun gop(cur: ServerState, topic: String, payload: String): ServerState {
@@ -127,7 +134,7 @@ data class ServerState(
                             uptimeDays = o.optInt("uptime_days", cur.info.uptimeDays),
                             uptimeHours = o.optInt("uptime_hours", cur.info.uptimeHours),
                         )
-                        cur.copy(info = inf, isRealData = true)
+                        cur.copy(info = inf, isRealData = true, hasInfo = true)
                     }
 
                     ServerTopic.METRICS -> {
@@ -148,7 +155,7 @@ data class ServerState(
                             netRxMbps = o.optDouble("net_rx_mbps", cur.metric.netRxMbps.toDouble()).toFloat(),
                             netTxMbps = o.optDouble("net_tx_mbps", cur.metric.netTxMbps.toDouble()).toFloat(),
                         )
-                        cur.copy(metric = m, isRealData = true)
+                        cur.copy(metric = m, isRealData = true, hasMetric = true)
                     }
 
                     ServerTopic.DOCKER -> {
@@ -191,6 +198,7 @@ data class ServerState(
                                 cpuUncoreW = optFloat(o, "cpu_uncore_w"),
                             ),
                             isRealData = true,
+                            hasPower = true,
                         )
                     }
 

@@ -122,7 +122,7 @@ import {
   type SuCoKhanCap,
 } from '../data/screensaver.js';
 import { layThoiTiet, OpenMeteo, type ThoiTietUi } from '../data/thoitiet.js';
-import { gopWifi, WifiTopic, type WifiState } from '../data/wifi.js';
+import { emptyWifiState, gopWifi, WifiTopic, type WifiState } from '../data/wifi.js';
 import { SH } from '../theme/colors.js';
 
 export type TrangThaiCam =
@@ -606,7 +606,7 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     allowedContainers: [],
   });
   const [dockerBusyName, setDockerBusyName] = useState<string | null>(null);
-  const [wifi, setWifi] = useState<WifiState>(() => DemoData.initialWifiState());
+  const [wifi, setWifi] = useState<WifiState>(() => emptyWifiState());
   const [thoiTiet, setThoiTiet] = useState<ThoiTietUi>({ state: 'dang_tai' });
   const [cameraRecorder, setCameraRecorder] = useState<CameraRecorderState>(createEmptyCameraRecorderState);
   const [chaoMatHienTai, setChaoMatHienTai] = useState<FaceGreetEvent | null>(null);
@@ -3331,16 +3331,25 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
               du_lieu: s.isRealData ? 'thật' : 'mẫu',
             };
           case 'wifi':
+            if (!w.isRealData) {
+              return {
+                co_so: false,
+                ly_do: 'Chưa nhận được gói MQTT wifi/# — wifi_collector chưa chạy hoặc chưa nối broker.',
+              };
+            }
             return {
-              co_so: w.isRealData,
-              ly_do: !w.isRealData ? 'Chưa nhận được gói MQTT wifi/#, đang hiện số mẫu.' : null,
-              ssid: w.info.ssid,
+              co_so: true,
+              ssid: w.info.ssid || '—',
+              model_router: w.info.model || '—',
               dang_noi: w.info.isConnected,
+              wan_ip: w.info.wanIp || '—',
               tin_hieu_dbm: w.info.signalDbm,
               so_thiet_bi_online: w.devices.filter((x) => x.isOnline && !x.blocked).length,
+              tong_thiet_bi: w.devices.length,
+              so_thiet_bi_la: w.unknownDevices.length,
               download_mbps: w.info.downloadMbps,
               tai_len_mbps: w.info.uploadMbps,
-              du_lieu: w.isRealData ? 'thật' : 'mẫu',
+              du_lieu: 'thật',
             };
           case 'thoi_tiet': {
             const tt = thoiTietRef.current;

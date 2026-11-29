@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Blinds
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -39,14 +40,13 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -67,14 +67,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import vn.smarthome.data.DemoData
 import vn.smarthome.data.RoomMode
 import vn.smarthome.data.RoomUi
+import vn.smarthome.data.baomat.GasMqttState
+import vn.smarthome.data.bomnuoc.BomNuocState
+import vn.smarthome.data.bomnuoc.LoiBomNuoc
+import vn.smarthome.data.bomnuoc.TrangThaiKetNoiBom
+import vn.smarthome.data.camera.CameraRecorderState
 import vn.smarthome.data.congtac.CongTacState
+import vn.smarthome.data.cuktech.CuktechState
+import vn.smarthome.data.dien.DienState
+import vn.smarthome.data.dien.KetNoi
 import vn.smarthome.data.lunar.AmLich
 import vn.smarthome.data.thoitiet.ThoiTietUi
 import vn.smarthome.data.wifi.WifiState
-import vn.smarthome.ui.components.DemoBadge
 import vn.smarthome.ui.components.Dot
 import vn.smarthome.ui.components.HallwayStage
 import vn.smarthome.ui.components.IconBadge
@@ -97,6 +103,7 @@ import vn.smarthome.ui.theme.SmartHomeTheme
 import vn.smarthome.ui.theme.tint
 import vn.smarthome.vm.HomeState
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Trang chu.
@@ -120,8 +127,141 @@ fun HomeScreen(
     congTac: CongTacState = CongTacState(),
     choCongTac: Map<String, Boolean> = emptyMap(),
     onRoomQuickAction: (roomId: String, actionId: String) -> Unit = { _, actionId -> onQuick(actionId) },
+    dien: DienState = DienState(),
+    ketNoi: KetNoi = KetNoi.ChuaCauHinh,
+    bomNuoc: BomNuocState? = null,
+    ketNoiBom: TrangThaiKetNoiBom = TrangThaiKetNoiBom.ChuaCauHinh,
+    cuktech: CuktechState = CuktechState(),
+    gasMqtt: GasMqttState = GasMqttState(),
+    cameraRecorder: CameraRecorderState = CameraRecorderState(),
+    onOpenChiTietDien: () -> Unit = onOpenStats,
+    onOpenAutomation: () -> Unit = {},
+    onOpenSensors: () -> Unit = {},
+    onOpenServer: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val clock = rememberClock(seconds = true)
+
+    // Trang thai MQTT that cho header
+    val (mqttLabel, mqttColor) = when (ketNoi) {
+        is KetNoi.DaNoi -> "Trực tuyến" to SH.Green
+        is KetNoi.DangNoi -> "Đang nối..." to SH.Amber
+        is KetNoi.ChuaCauHinh -> "Chưa nối MQTT" to SH.TextDim
+        is KetNoi.Loi -> "Mất MQTT" to SH.Red
+    }
+    val realCount = congTac.danhSach.size
+    val realOnline = congTac.danhSach.count { congTac.trangThai[it.ma]?.online == true }
+    val headerSubtitle = when {
+        realCount > 0 -> "${clock.greeting} · $realOnline/$realCount công tắc thật"
+        else -> clock.greeting
+    }
+
+    // Du lieu that cho 4 o tong quan (Cach B - khong bia so)
+    val bomFault = remember(bomNuoc?.fault) { LoiBomNuoc.phanTich(bomNuoc?.fault) }
+    val bomLoiNghiemTrong = bomNuoc != null && (
+        bomNuoc.dangKhoa || bomNuoc.bomApDangKhoa || bomFault?.mucDo == LoiBomNuoc.MucDo.NGUY_HIEM
+        )
+    val bomOffline = ketNoiBom is TrangThaiKetNoiBom.BoOffline
+    val bomPct = bomNuoc?.mucNuocPhanTram
+    val bomValue = when {
+        bomPct != null -> Math.round(bomPct).toString()
+        bomNuoc?.bonDay == true -> "Đầy"
+        else -> "—"
+    }
+    val bomUnit = if (bomPct != null) "%" else ""
+    val bomColor = when {
+        bomLoiNghiemTrong || bomOffline -> SH.Red
+        ketNoiBom is TrangThaiKetNoiBom.SoCu || ketNoiBom is TrangThaiKetNoiBom.Loi -> SH.Amber
+        else -> SH.Cyan
+    }
+    val bomSubtitle = when {
+        bomLoiNghiemTrong -> "Bơm đang khoá lỗi!"
+        bomOffline -> "Bo bơm offline"
+        bomNuoc?.bomChinhDangChay == true -> "Đang bơm lên bồn"
+        bomNuoc?.bomApDangChay == true -> "Bơm áp đang chạy"
+        bomNuoc?.mucNuocLit != null -> "~${Math.round(bomNuoc.mucNuocLit!!)} L · ${bomNuoc.cheDoBon.nhan}"
+        ketNoiBom is TrangThaiKetNoiBom.ChuaCauHinh -> "Chưa cấu hình bo bơm"
+        ketNoiBom is TrangThaiKetNoiBom.TrucTiep -> "Chế độ ${bomNuoc?.cheDoBon?.nhan ?: "—"}"
+        else -> ketNoiBom.nhan
+    }
+
+    val cuktechMatNoi = cuktech.coSoThat && cuktech.matKetNoiThat()
+    val cuktechOat = cuktech.tongOat
+    val cuktechValue = when {
+        !cuktech.coSoThat || cuktechMatNoi -> "—"
+        cuktechOat <= 0f -> "0"
+        cuktechOat < 100f -> String.format(Locale.US, "%.1f", cuktechOat)
+        else -> String.format(Locale.US, "%.0f", cuktechOat)
+    }
+    val cuktechUnit = if (cuktech.coSoThat && !cuktechMatNoi) "W" else ""
+    val cuktechColor = when {
+        cuktechMatNoi -> SH.Red
+        !cuktech.coSoThat -> SH.TextDim
+        cuktech.soCongDangChay > 0 -> SH.Amber
+        else -> SH.Blue
+    }
+    val cuktechSubtitle = when {
+        !cuktech.coSoThat -> "Chưa có số BLE"
+        cuktechMatNoi -> "Mất kết nối BLE"
+        cuktech.soCongDangChay > 0 -> "${cuktech.soCongDangChay} cổng đang sạc"
+        else -> "Chờ · 0 cổng sạc"
+    }
+
+    val dienValue = dien.ngaySanLuong?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+    val dienUnit = if (dien.ngaySanLuong != null) "kWh" else ""
+    val dienSubtitle = when {
+        dien.ngay != null -> "Ngày ${dien.ngay}"
+        ketNoi is KetNoi.DaNoi -> "Chờ số từ broker"
+        ketNoi is KetNoi.DangNoi -> "Đang nối MQTT…"
+        else -> "Chưa nối MQTT"
+    }
+
+    val safetyValue: String
+    val safetyColor: Color
+    val safetyIcon: ImageVector
+    val safetySubtitle: String
+    val safetyAction: () -> Unit
+    when {
+        gasMqtt.alert -> {
+            safetyValue = "Cảnh báo"
+            safetyColor = SH.Red
+            safetyIcon = Icons.Filled.Warning
+            safetySubtitle = gasMqtt.ppm?.let { "Gas $it ppm!" } ?: "Rò rỉ khí Gas!"
+            safetyAction = onOpenSensors
+        }
+        bomLoiNghiemTrong || bomOffline -> {
+            safetyValue = "Sự cố"
+            safetyColor = SH.Red
+            safetyIcon = Icons.Filled.Warning
+            safetySubtitle = if (bomOffline) "Bo bơm mất kết nối" else "Bơm đang khoá lỗi"
+            safetyAction = onOpenAutomation
+        }
+        ketNoi is KetNoi.Loi -> {
+            safetyValue = "Mất MQTT"
+            safetyColor = SH.Red
+            safetyIcon = Icons.Filled.Warning
+            safetySubtitle = "Kiểm tra máy chủ"
+            safetyAction = onOpenServer
+        }
+        ketNoi !is KetNoi.DaNoi -> {
+            safetyValue = "Chờ nối"
+            safetyColor = SH.Amber
+            safetyIcon = Icons.Filled.Shield
+            safetySubtitle = if (ketNoi is KetNoi.DangNoi) "Đang kết nối MQTT…" else "Chưa nối MQTT"
+            safetyAction = onOpenSettings
+        }
+        else -> {
+            safetyValue = "An toàn"
+            safetyColor = SH.Green
+            safetyIcon = Icons.Filled.Shield
+            safetySubtitle = if (cameraRecorder.dangSong && cameraRecorder.detectPersonEnabled == true) {
+                "Đang canh người · Ổn"
+            } else {
+                "MQTT ổn · Không sự cố"
+            }
+            safetyAction = onOpenServer
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
 
@@ -138,7 +278,13 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(clock.greeting, style = SHType.Caption, color = SH.TextDim, maxLines = 1)
+                    Text(
+                        headerSubtitle,
+                        style = SHType.Caption,
+                        color = SH.TextDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 DongHoLich(
                     clock = clock,
@@ -146,38 +292,79 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxHeight(),
                 )
                 Spacer(Modifier.width(10.dp))
-                if (DemoData.IS_DEMO) {
-                    DemoBadge()
-                    Spacer(Modifier.width(8.dp))
-                }
-                StatusPill("Trực tuyến", SH.Green)
+                StatusPill(
+                    text = mqttLabel,
+                    color = mqttColor,
+                    modifier = Modifier.clickable(onClick = onOpenSettings),
+                )
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Filled.Wifi, null, tint = SH.TextDim, modifier = Modifier.size(18.dp))
+                val wifiHeaderIcon = if (wifi.isRealData && !wifi.info.isConnected) {
+                    Icons.Filled.WifiOff
+                } else {
+                    Icons.Filled.Wifi
+                }
+                val wifiHeaderTint = when {
+                    !wifi.isRealData -> SH.TextOff
+                    wifi.info.isConnected -> SH.Green
+                    else -> SH.Red
+                }
+                Icon(
+                    wifiHeaderIcon,
+                    contentDescription = "WiFi",
+                    tint = wifiHeaderTint,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable(onClick = onOpenWifi),
+                )
             }
         }
 
         Spacer(Modifier.height(Dim.CardGap))
 
-        // ---------- Bon o so lieu ----------
+        // ---------- Bon o so lieu THAT ----------
         Row(
             Modifier.fillMaxWidth().height(88.dp),
             horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
         ) {
             StatTile(
-                Icons.Filled.Thermostat, DemoData.indoorTemp, "°C",
-                "Nhiệt độ trong nhà", SH.Red, Modifier.weight(1f).fillMaxHeight(),
+                icon = Icons.Filled.WaterDrop,
+                value = bomValue,
+                unit = bomUnit,
+                label = "Nước bồn trên",
+                color = bomColor,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                subtitle = bomSubtitle,
+                onClick = onOpenAutomation,
             )
             StatTile(
-                Icons.Filled.WaterDrop, DemoData.humidity, "%",
-                "Độ ẩm", SH.Cyan, Modifier.weight(1f).fillMaxHeight(),
+                icon = Icons.Filled.BatteryChargingFull,
+                value = cuktechValue,
+                unit = cuktechUnit,
+                label = "Sạc CUKTECH",
+                color = cuktechColor,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                subtitle = cuktechSubtitle,
+                onClick = onOpenSensors,
             )
             StatTile(
-                Icons.Filled.Bolt, DemoData.powerNow, "kW",
-                "Điện năng hiện tại", SH.Amber, Modifier.weight(1f).fillMaxHeight(),
+                icon = Icons.Filled.Bolt,
+                value = dienValue,
+                unit = dienUnit,
+                label = "Điện gần nhất",
+                color = SH.Blue,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                subtitle = dienSubtitle,
+                onClick = onOpenChiTietDien,
             )
             StatTile(
-                Icons.Filled.Shield, DemoData.safetyLabel, "",
-                "Tổng quan", SH.Green, Modifier.weight(1f).fillMaxHeight(),
+                icon = safetyIcon,
+                value = safetyValue,
+                unit = "",
+                label = "Tổng quan An toàn",
+                color = safetyColor,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                subtitle = safetySubtitle,
+                onClick = safetyAction,
             )
         }
 
@@ -230,6 +417,13 @@ fun HomeScreen(
                                 },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 subtitle = q.subtitle,
+                                badgeText = if (q.laThat) "THẬT" else "MẪU",
+                                badgeColor = when {
+                                    !q.laThat -> SH.Amber
+                                    q.roRang -> SH.Green
+                                    else -> SH.Amber
+                                },
+                                unknownState = q.laThat && !q.roRang,
                             )
                         }
                     }
@@ -245,7 +439,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Dim.CardGap))
 
-        // ---------- Dai duoi: WiFi gia dinh + Thiet bi da ket noi ----------
+        // ---------- Dai duoi: WiFi gia dinh + Thiet bi da ket noi (KHONG bia so khi chua co MQTT) ----------
         Row(
             Modifier.fillMaxWidth().height(110.dp),
             horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
@@ -255,62 +449,129 @@ fun HomeScreen(
                 Modifier.weight(0.45f).fillMaxHeight(),
                 padding = 10.dp,
             ) {
-                // Top row: icon + title + pill
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Filled.Wifi, SH.Purple, size = 28.dp, iconSize = 15.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("WiFi gia đình", style = SHType.CardTitle, color = SH.Text, modifier = Modifier.weight(1f), maxLines = 1)
-                    val online = wifi.info.isConnected
-                    StatusPill(if (online) "Đã kết nối" else "Mất kết nối", if (online) SH.Green else SH.Red)
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                // Middle: SSID + Security
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, null, tint = SH.TextDim, modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("SSID: ${wifi.info.ssid}", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Bảo mật: ${wifi.info.security}", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                // Bottom: status left + button right
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val online = wifi.info.isConnected
-                    Icon(
-                        if (online) Icons.Filled.CheckCircle else Icons.Filled.CheckCircle,
-                        null,
-                        tint = if (online) SH.Green else SH.Red,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
+                if (!wifi.isRealData) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Filled.Wifi, SH.TextOff, size = 28.dp, iconSize = 15.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("WiFi gia đình", style = SHType.CardTitle, color = SH.Text, modifier = Modifier.weight(1f), maxLines = 1)
+                        StatusPill("Chưa có số", SH.TextDim)
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        if (online) "Đang hoạt động ổn định" else "Mất kết nối Internet",
+                        wifi.effectiveSignalDbm?.let {
+                            "Sóng tablet: $it dBm (${wifi.effectiveSignalLabel}) · Chưa có MQTT router"
+                        } ?: "Chưa nhận dữ liệu từ wifi_collector",
                         style = SHType.Caption,
-                        color = if (online) SH.Green else SH.Red,
+                        color = SH.TextDim,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Tốc độ: ${wifi.info.speedMbps} Mbps", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Filled.SignalCellularAlt, null, tint = SH.Green, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = onOpenWifi,
-                        modifier = Modifier.height(28.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SH.Blue),
-                        contentPadding = ButtonDefaults.ContentPadding.let {
-                            androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                        },
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Cài đặt WiFi", style = SHType.Caption, color = SH.Text, maxLines = 1)
+                        Text(
+                            if (ketNoi is KetNoi.DaNoi) "Đang chờ topic wifi/#" else "Chưa nối broker MQTT",
+                            style = SHType.Caption,
+                            color = SH.TextOff,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onOpenWifi,
+                            modifier = Modifier.height(28.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SH.Blue),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            Text("Cài đặt WiFi", style = SHType.Caption, color = SH.Text, maxLines = 1)
+                        }
+                    }
+                } else {
+                    val online = wifi.info.isConnected
+                    val wifiMetricText = when {
+                        wifi.effectiveSignalDbm != null ->
+                            "${wifi.effectiveSignalDbm} dBm (${wifi.effectiveSignalLabel})"
+                        wifi.info.downloadMbps != null ->
+                            "↓ ${"%.1f".format(wifi.info.downloadMbps)} Mbps"
+                        wifi.info.uptimeDays > 0 || wifi.info.uptimeHours > 0 ->
+                            "Uptime ${wifi.info.uptimeDays}d ${wifi.info.uptimeHours}h"
+                        wifi.info.ipRouter.isNotBlank() -> "Router ${wifi.info.ipRouter}"
+                        else -> "—"
+                    }
+                    // Top row: icon + title + pill
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Filled.Wifi, if (online) SH.Purple else SH.Red, size = 28.dp, iconSize = 15.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("WiFi gia đình", style = SHType.CardTitle, color = SH.Text, modifier = Modifier.weight(1f), maxLines = 1)
+                        StatusPill(if (online) "Đã kết nối" else "Mất kết nối", if (online) SH.Green else SH.Red)
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Middle: SSID + Security
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Lock, null, tint = SH.TextDim, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "SSID: ${wifi.info.ssid}",
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Bảo mật: ${wifi.info.security}",
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    // Bottom: status left + button right
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (online) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                            null,
+                            tint = if (online) SH.Green else SH.Red,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (online) "Ổn định" else "Mất Internet",
+                            style = SHType.Caption,
+                            color = if (online) SH.Green else SH.Red,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            wifiMetricText,
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Button(
+                            onClick = onOpenWifi,
+                            modifier = Modifier.height(28.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SH.Blue),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            Text("Cài đặt WiFi", style = SHType.Caption, color = SH.Text, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -320,12 +581,21 @@ fun HomeScreen(
                 Modifier.weight(0.55f).fillMaxHeight(),
                 padding = 10.dp,
             ) {
+                val realDevices = remember(wifi.isRealData, wifi.devices) {
+                    if (wifi.isRealData) wifi.devices.sortedByDescending { it.isOnline } else emptyList()
+                }
                 // Header row
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Devices, null, tint = SH.Blue, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Filled.Devices,
+                        null,
+                        tint = if (wifi.isRealData) SH.Blue else SH.TextOff,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "Thiết bị đã kết nối (${wifi.devices.size})",
+                        if (wifi.isRealData) "Thiết bị đã kết nối (${realDevices.size})"
+                        else "Thiết bị đã kết nối (—)",
                         style = SHType.CardTitle,
                         color = SH.Text,
                         modifier = Modifier.weight(1f),
@@ -342,18 +612,48 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Device icons row
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    val hienThi = wifi.devices.take(7)
-                    val mauIcon = listOf(SH.Blue, SH.Cyan, SH.Purple, SH.Green, SH.Amber, SH.Amber, SH.Teal)
-                    hienThi.forEachIndexed { idx, dev ->
-                        WifiDeviceIcon(dev.icon, dev.name.take(10), mauIcon[idx % mauIcon.size])
+                if (!wifi.isRealData) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Chưa có danh sách thiết bị thật từ router",
+                            style = SHType.Caption,
+                            color = SH.TextOff,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    if (wifi.devices.size > 7) {
-                        WifiDeviceIcon(Icons.Filled.Add, "Khác (${wifi.devices.size - 7})", SH.TextDim)
+                } else if (realDevices.isEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Chưa có thiết bị nào đang kết nối WiFi",
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        val hienThi = realDevices.take(7)
+                        val mauIcon = listOf(SH.Blue, SH.Cyan, SH.Purple, SH.Green, SH.Amber, SH.Amber, SH.Teal)
+                        hienThi.forEachIndexed { idx, dev ->
+                            WifiDeviceIcon(
+                                dev.icon,
+                                dev.name.take(10),
+                                if (dev.isOnline) mauIcon[idx % mauIcon.size] else SH.TextOff,
+                            )
+                        }
+                        if (realDevices.size > 7) {
+                            WifiDeviceIcon(Icons.Filled.Add, "Khác (${realDevices.size - 7})", SH.TextDim)
+                        }
                     }
                 }
             }
@@ -440,21 +740,16 @@ private fun docCongTacHienThi(
     val dangCho = mong != null
     val roRang = dangCho || (ct.bridgeSong && tt?.online == true && tt.bat != null)
     val batThuc = when {
-        dangCho -> mong ?: giaTriRoom
+        dangCho -> mong ?: false
         ct.bridgeSong && tt?.online == true && tt.bat != null -> tt.bat
         else -> false
-    }
-    val batMoPhong = when {
-        dangCho -> mong ?: giaTriRoom
-        ct.bridgeSong && tt?.online == true && tt.bat != null -> tt.bat
-        else -> giaTriRoom
     }
     return TrangThaiCongTacHienThi(
         laThat = true,
         roRang = roRang,
         dangCho = dangCho,
         bat = batThuc,
-        batChoMoPhong = batMoPhong,
+        batChoMoPhong = batThuc,
     )
 }
 
@@ -465,6 +760,8 @@ private data class HomeQuickSlot(
     val icon: ImageVector,
     val color: Color,
     val on: Boolean,
+    val laThat: Boolean = false,
+    val roRang: Boolean = true,
 )
 
 private fun oThaoTacNhanhCuaPhong(
@@ -485,12 +782,15 @@ private fun oThaoTacNhanhCuaPhong(
         subtitle = when {
             den.dangCho -> "Đang gửi…"
             !den.roRang -> "—"
+            den.laThat -> if (den.bat) "Đang bật" else "Tắt"
             den.bat -> "${room.lightBrightness}%"
             else -> "Tắt"
         },
         icon = Icons.Filled.Lightbulb,
         color = SH.Amber,
         on = den.roRang && den.bat,
+        laThat = den.laThat,
+        roRang = den.roRang,
     )
 
     return when (room.id) {
@@ -508,6 +808,8 @@ private fun oThaoTacNhanhCuaPhong(
                 icon = Icons.Filled.Air,
                 color = SH.Blue,
                 on = quat.roRang && quat.bat,
+                laThat = quat.laThat,
+                roRang = quat.roRang,
             ),
             HomeQuickSlot(
                 id = "ac",
@@ -534,12 +836,15 @@ private fun oThaoTacNhanhCuaPhong(
                 subtitle = when {
                     quat.dangCho -> "Đang gửi…"
                     !quat.roRang -> "—"
+                    quat.laThat -> if (quat.bat) "Đang bật" else "Tắt"
                     quat.bat -> "Cấp ${room.hoodSpeed}"
                     else -> "Tắt"
                 },
                 icon = Icons.Filled.Air,
                 color = SH.Blue,
                 on = quat.roRang && quat.bat,
+                laThat = quat.laThat,
+                roRang = quat.roRang,
             ),
             HomeQuickSlot(
                 id = "stove",
@@ -597,12 +902,15 @@ private fun oThaoTacNhanhCuaPhong(
                 subtitle = when {
                     quat.dangCho -> "Đang gửi…"
                     !quat.roRang -> "—"
+                    quat.laThat -> if (quat.bat) "Đang bật" else "Tắt"
                     quat.bat -> "Cấp ${room.fanSpeed}"
                     else -> "Tắt"
                 },
                 icon = Icons.Filled.Air,
                 color = SH.Blue,
                 on = quat.roRang && quat.bat,
+                laThat = quat.laThat,
+                roRang = quat.roRang,
             ),
             HomeQuickSlot(
                 id = "ac",
@@ -690,6 +998,7 @@ private fun chipsTomTatPhong(
                 icon = Icons.Filled.Air,
                 label = when {
                     !quat.roRang -> "Hút: —"
+                    quat.laThat && quat.bat -> "Hút: Bật"
                     quat.bat -> "Hút C${room.hoodSpeed}"
                     else -> "Hút tắt"
                 },
@@ -738,6 +1047,7 @@ private fun chipsTomTatPhong(
                 icon = Icons.Filled.Air,
                 label = when {
                     !quat.roRang -> "Quạt: —"
+                    quat.laThat && quat.bat -> "Quạt: Bật"
                     quat.bat -> "Cấp ${room.fanSpeed}"
                     else -> "Quạt tắt"
                 },
@@ -898,6 +1208,19 @@ private fun RoomPager(
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(Color(0x3822C55E))
                                         .border(1.dp, Color(0x7022C55E), RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = "MẪU",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SH.Amber,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(SH.Amber.tint(0.18f))
+                                        .border(1.dp, SH.Amber.tint(0.45f), RoundedCornerShape(5.dp))
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }

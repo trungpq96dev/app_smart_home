@@ -100,6 +100,58 @@ export interface ServerState {
   days: ServerDay[];
   capNhat: string | null;
   isRealData: boolean;
+  hasInfo: boolean;
+  hasMetric: boolean;
+  hasPower: boolean;
+}
+
+/** Khoi tao trang thai may chu RONG - tuyet doi khong nap so gia tu DemoData. */
+export function createEmptyServerState(): ServerState {
+  return {
+    info: {
+      hostname: '',
+      os: '',
+      kernel: '',
+      cpuModel: '',
+      cpuCores: 0,
+      ramTotalGb: 0,
+      diskTotalGb: 0,
+      uptimeDays: 0,
+      uptimeHours: 0,
+    },
+    metric: {
+      cpuPercent: 0,
+      ramUsedGb: 0,
+      ramPercent: 0,
+      diskUsedGb: 0,
+      diskPercent: 0,
+      cpuTempC: null,
+      load1: 0,
+      load5: 0,
+      load15: 0,
+      netRxMbps: 0,
+      netTxMbps: 0,
+    },
+    containers: [],
+    temps: [],
+    tempMinToday: null,
+    tempMaxToday: null,
+    power: {
+      batVoltageV: null,
+      batCurrentA: null,
+      batPowerW: null,
+      batStatus: null,
+      cpuPackageW: null,
+      cpuCoreW: null,
+      cpuUncoreW: null,
+    },
+    days: [],
+    capNhat: null,
+    isRealData: false,
+    hasInfo: false,
+    hasMetric: false,
+    hasPower: false,
+  };
 }
 
 function optNum(o: Record<string, unknown>, key: string): number | null {
@@ -170,6 +222,7 @@ export function gopServer(cur: ServerState, topic: string, payload: string): Ser
             uptimeHours: Math.trunc(numOr(o, 'uptime_hours', cur.info.uptimeHours)),
           },
           isRealData: true,
+          hasInfo: true,
         };
       }
       case ServerTopic.METRICS: {
@@ -190,6 +243,7 @@ export function gopServer(cur: ServerState, topic: string, payload: string): Ser
             netTxMbps: numOr(o, 'net_tx_mbps', cur.metric.netTxMbps),
           },
           isRealData: true,
+          hasMetric: true,
         };
       }
       case ServerTopic.DOCKER: {
@@ -228,6 +282,7 @@ export function gopServer(cur: ServerState, topic: string, payload: string): Ser
             cpuUncoreW: optNum(o, 'cpu_uncore_w'),
           },
           isRealData: true,
+          hasPower: true,
         };
       }
       case ServerTopic.DIEN_NANG_NGAY: {

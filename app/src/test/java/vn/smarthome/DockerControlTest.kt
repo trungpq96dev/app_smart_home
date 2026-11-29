@@ -65,8 +65,24 @@ class DockerControlTest {
             ]
         """.trimIndent()
 
-        val state = ServerState.gop(ServerState(), ServerTopic.DOCKER, payload)
+        val empty = ServerState()
+        assertFalse(empty.isRealData)
+        assertFalse(empty.hasInfo)
+        assertFalse(empty.hasMetric)
+        assertFalse(empty.hasPower)
+        assertTrue(empty.containers.isEmpty())
+        assertTrue(empty.temps.isEmpty())
+        assertTrue(empty.days.isEmpty())
+        assertNull(empty.metric.cpuTempC)
+        assertNull(empty.power.cpuPackageW)
+        assertNull(empty.power.batVoltageV)
+
+        val state = ServerState.gop(empty, ServerTopic.DOCKER, payload)
         assertTrue(state.isRealData)
+        assertFalse(state.hasInfo)
+        assertFalse(state.hasMetric)
+        assertTrue(state.temps.isEmpty())
+        assertTrue(state.days.isEmpty())
         assertEquals(2, state.containers.size)
 
         val mosq = state.containers[0]

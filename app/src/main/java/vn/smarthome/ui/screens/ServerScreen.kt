@@ -50,11 +50,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import vn.smarthome.data.dien.KetNoi
 import vn.smarthome.data.server.DockerAction
 import vn.smarthome.data.server.DockerControlStatus
 import vn.smarthome.data.server.ServerContainer
 import vn.smarthome.data.server.ServerState
-import vn.smarthome.ui.components.DemoBadge
 import vn.smarthome.ui.components.Dot
 import vn.smarthome.ui.components.IconBadge
 import vn.smarthome.ui.components.SmartCard
@@ -76,6 +76,7 @@ import vn.smarthome.ui.theme.tint
 fun ServerScreen(
     server: ServerState = ServerState(),
     onBack: () -> Unit,
+    ketNoi: KetNoi = KetNoi.ChuaCauHinh,
     dockerControlStatus: DockerControlStatus = DockerControlStatus(),
     dockerBusyName: String? = null,
     dockerAdminUnlocked: Boolean = false,
@@ -85,6 +86,8 @@ fun ServerScreen(
 ) {
     val info = server.info
     val m = server.metric
+    val hasMetric = server.hasMetric
+    val hasInfo = server.hasInfo
     var sortByLoad by remember { mutableStateOf(false) }
 
     val runningCount = server.containers.count { it.state.equals("running", ignoreCase = true) }
@@ -94,7 +97,7 @@ fun ServerScreen(
             .mapNotNull { it.memMb }
             .sum()
     }
-    val hostRamMb = if (info.ramTotalGb > 0f) info.ramTotalGb * 1024f else 16384f
+    val hostRamMb = if (hasInfo && info.ramTotalGb > 0f) info.ramTotalGb * 1024f else 16384f
 
     val displayedContainers = remember(server.containers, sortByLoad) {
         if (!sortByLoad) {
@@ -146,16 +149,19 @@ fun ServerScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (!server.isRealData) {
-                    DemoBadge()
+                    StatusPill("CHƯA CÓ SỐ", SH.Amber)
+                } else {
+                    StatusPill(info.hostname.ifBlank { "serverubuntu" }, SH.Green)
+                    if (hasInfo && info.os.isNotBlank()) {
+                        Text(
+                            info.os,
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                StatusPill(info.hostname, SH.Green)
-                Text(
-                    info.os,
-                    style = SHType.Caption,
-                    color = SH.TextDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
 
@@ -164,45 +170,110 @@ fun ServerScreen(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Dim.CardGap),
         ) {
+            if (!server.isRealData) {
+                val (lyDo, mau) = when (ketNoi) {
+                    is KetNoi.ChuaCauHinh ->
+                        "Chưa cấu hình Broker MQTT. Vào Cài đặt → Broker MQTT để kết nối máy chủ." to SH.TextDim
+                    is KetNoi.DangNoi ->
+                        "Đang kết nối tới Broker MQTT để đọc dữ liệu server/#…" to SH.Amber
+                    is KetNoi.Loi ->
+                        "Mất kết nối Broker MQTT: ${ketNoi.moTa}" to SH.Red
+                    is KetNoi.DaNoi ->
+                        "Đã nối Broker MQTT nhưng chưa nhận gói tin từ server_collector (server/#)." to SH.Amber
+                }
+                SmartCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = mau.tint(0.45f),
+                    padding = 10.dp,
+                ) {
+                    Text(
+                        "Chưa có số liệu thật từ máy chủ",
+                        style = SHType.BodyMed,
+                        color = SH.Text,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        lyDo,
+                        style = SHType.Caption,
+                        color = mau,
+                    )
+                }
+            }
 
             // Hang stat tile: CPU / RAM / O dia / Nhiet do
             Row(
                 Modifier.fillMaxWidth().height(96.dp),
                 horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
             ) {
-                StatTile(Modifier.weight(1f), Icons.Filled.Speed, SH.Blue,
-                    pct(m.cpuPercent), "CPU", "%")
-                StatTile(Modifier.weight(1f), Icons.Filled.Memory, SH.Purple,
-                    pct(m.ramPercent), "RAM", "%")
-                StatTile(Modifier.weight(1f), Icons.Filled.Storage, SH.Teal,
-                    pct(m.diskPercent), "Ổ đĩa", "%")
-                StatTile(Modifier.weight(1f), Icons.Filled.Thermostat,
-                    if ((m.cpuTempC ?: 0f) >= 75f) SH.Red else SH.Amber,
-                    m.cpuTempC?.let { pct(it) } ?: "—",
-                    "Nhiệt độ", if (m.cpuTempC != null) "°C" else "")
+                StatTile(
+                    Modifier.weight(1f), Icons.Filled.Speed,
+                    if (hasMetric && m.cpuPercent >= 80f) SH.Red else SH.Blue,
+                    if (hasMetric) pct(m.cpuPercent) else "—",
+                    "CPU", if (hasMetric) "%" else "",
+                )
+                StatTile(
+                    Modifier.weight(1f), Icons.Filled.Memory, SH.Purple,
+                    if (hasMetric) pct(m.ramPercent) else "—",
+                    "RAM", if (hasMetric) "%" else "",
+                )
+                StatTile(
+                    Modifier.weight(1f), Icons.Filled.Storage, SH.Teal,
+                    if (hasMetric) pct(m.diskPercent) else "—",
+                    "Ổ đĩa", if (hasMetric) "%" else "",
+                )
+                StatTile(
+                    Modifier.weight(1f), Icons.Filled.Thermostat,
+                    when {
+                        !hasMetric || m.cpuTempC == null -> SH.TextDim
+                        m.cpuTempC >= 75f -> SH.Red
+                        else -> SH.Amber
+                    },
+                    if (hasMetric && m.cpuTempC != null) pct(m.cpuTempC) else "—",
+                    "Nhiệt độ", if (hasMetric && m.cpuTempC != null) "°C" else "",
+                )
             }
 
             // Card: Tai nguyen (thanh tien trinh)
             SmartCard(Modifier.fillMaxWidth()) {
                 Text("Tài nguyên", style = SHType.CardTitle, color = SH.Text)
                 Spacer(Modifier.height(8.dp))
-                MeterRow("CPU", m.cpuPercent, SH.Blue,
-                    "${fmt(m.cpuPercent)}%")
-                MeterRow("RAM", m.ramPercent, SH.Purple,
-                    "${fmt(m.ramUsedGb)} / ${fmt(info.ramTotalGb)} GB")
-                MeterRow("Ổ đĩa", m.diskPercent, SH.Teal,
-                    "${fmt(m.diskUsedGb)} / ${fmt(info.diskTotalGb)} GB")
+                MeterRow(
+                    "CPU",
+                    if (hasMetric) m.cpuPercent else 0f,
+                    SH.Blue,
+                    if (hasMetric) "${fmt(m.cpuPercent)}%" else "—",
+                )
+                val ramTrail = when {
+                    !hasMetric -> "—"
+                    hasInfo && info.ramTotalGb > 0f -> "${fmt(m.ramUsedGb)} / ${fmt(info.ramTotalGb)} GB"
+                    else -> "${fmt(m.ramUsedGb)} GB"
+                }
+                MeterRow("RAM", if (hasMetric) m.ramPercent else 0f, SH.Purple, ramTrail)
+                val diskTrail = when {
+                    !hasMetric -> "—"
+                    hasInfo && info.diskTotalGb > 0f -> "${fmt(m.diskUsedGb)} / ${fmt(info.diskTotalGb)} GB"
+                    else -> "${fmt(m.diskUsedGb)} GB"
+                }
+                MeterRow("Ổ đĩa", if (hasMetric) m.diskPercent else 0f, SH.Teal, diskTrail)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.NetworkCheck, null, tint = SH.TextDim, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Mạng", style = SHType.Body, color = SH.TextDim, modifier = Modifier.width(70.dp))
-                    Text("↓ ${fmt(m.netRxMbps)} Mb/s", style = SHType.Body, color = SH.Blue, maxLines = 1)
-                    Spacer(Modifier.width(12.dp))
-                    Text("↑ ${fmt(m.netTxMbps)} Mb/s", style = SHType.Body, color = SH.Green, maxLines = 1)
-                    Spacer(Modifier.weight(1f))
-                    Text("Load: ${fmt(m.load1)} / ${fmt(m.load5)} / ${fmt(m.load15)}",
-                        style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+                    if (hasMetric) {
+                        Text("↓ ${fmt(m.netRxMbps)} Mb/s", style = SHType.Body, color = SH.Blue, maxLines = 1)
+                        Spacer(Modifier.width(12.dp))
+                        Text("↑ ${fmt(m.netTxMbps)} Mb/s", style = SHType.Body, color = SH.Green, maxLines = 1)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Load: ${fmt(m.load1)} / ${fmt(m.load5)} / ${fmt(m.load15)}",
+                            style = SHType.Caption, color = SH.TextOff, maxLines = 1,
+                        )
+                    } else {
+                        Text("—", style = SHType.Body, color = SH.TextOff, maxLines = 1)
+                        Spacer(Modifier.weight(1f))
+                        Text("Load: —", style = SHType.Caption, color = SH.TextOff, maxLines = 1)
+                    }
                 }
             }
 
@@ -217,7 +288,8 @@ fun ServerScreen(
                         Text("Docker containers", style = SHType.CardTitle, color = SH.Text, maxLines = 1)
                         val ramSuffix = if (totalContainerRamMb > 0f) " · ${fmtMemMb(totalContainerRamMb)} RAM" else ""
                         Text(
-                            "$runningCount/${server.containers.size} đang chạy$ramSuffix",
+                            if (server.containers.isEmpty()) "Chưa có dữ liệu container"
+                            else "$runningCount/${server.containers.size} đang chạy$ramSuffix",
                             style = SHType.Caption,
                             color = SH.TextDim,
                             maxLines = 1,
@@ -307,11 +379,17 @@ fun ServerScreen(
             SmartCard(Modifier.fillMaxWidth()) {
                 Text("Thông tin hệ thống", style = SHType.CardTitle, color = SH.Text)
                 Spacer(Modifier.height(6.dp))
-                InfoRow("Tên máy", info.hostname)
-                InfoRow("Hệ điều hành", info.os)
-                InfoRow("Kernel", info.kernel)
-                InfoRow("CPU", "${info.cpuModel} (${info.cpuCores} nhân)")
-                InfoRow("Thời gian hoạt động", "${info.uptimeDays} ngày ${info.uptimeHours} giờ")
+                InfoRow("Tên máy", if (hasInfo && info.hostname.isNotBlank()) info.hostname else "—")
+                InfoRow("Hệ điều hành", if (hasInfo && info.os.isNotBlank()) info.os else "—")
+                InfoRow("Kernel", if (hasInfo && info.kernel.isNotBlank()) info.kernel else "—")
+                InfoRow(
+                    "CPU",
+                    if (hasInfo && info.cpuModel.isNotBlank()) "${info.cpuModel} (${info.cpuCores} nhân)" else "—",
+                )
+                InfoRow(
+                    "Thời gian hoạt động",
+                    if (hasInfo) "${info.uptimeDays} ngày ${info.uptimeHours} giờ" else "—",
+                )
             }
 
             // Card: Nhiet do (nhieu cam bien)
@@ -610,17 +688,22 @@ private fun ContainerActionButton(
 
 @Composable
 private fun TempCell(modifier: Modifier, label: String, tempC: Float) {
+    val col = when {
+        tempC >= 75f -> SH.Red
+        tempC >= 55f -> SH.Amber
+        else -> SH.Green
+    }
     Column(modifier) {
         Text(label, style = SHType.Caption, color = SH.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(pct(tempC), style = SHType.Value, color = SH.Green, maxLines = 1)
+            Text(pct(tempC), style = SHType.Value, color = col, maxLines = 1)
             Text("°C", style = SHType.Label, color = SH.TextDim,
                 modifier = Modifier.padding(start = 2.dp, bottom = 3.dp))
         }
         Spacer(Modifier.height(3.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(SH.Green.tint(0.15f))) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(col.tint(0.15f))) {
             val frac = (tempC / 100f).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(SH.Green))
+            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(col))
         }
     }
 }

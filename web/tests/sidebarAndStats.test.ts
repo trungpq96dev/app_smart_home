@@ -8,7 +8,7 @@ import {
   uocTinhTienNgay,
 } from '../client/src/data/dien.js';
 import { DEST_ITEMS } from '../client/src/data/models.js';
-import { DemoData } from '../client/src/data/demoData.js';
+import { createEmptyServerState } from '../client/src/data/server.js';
 import { tinhCanhBaoSidebar } from '../client/src/data/sidebarStatus.js';
 import { SH } from '../client/src/theme/colors.js';
 
@@ -27,7 +27,7 @@ describe('Sidebar grouping & status indicators', () => {
       ketNoiBom: { state: 'chua_cau_hinh' },
       mqttStatus: { state: 'chua_cau_hinh' },
       gatewayOnline: true,
-      server: DemoData.initialServerState(),
+      server: createEmptyServerState(),
     });
     expect(clean.automation).toBeUndefined();
     expect(clean.server).toBeUndefined();
@@ -77,7 +77,7 @@ describe('Sidebar grouping & status indicators', () => {
       ketNoiBom: { state: 'truc_tiep', kenh: 'LAN', tuoiGiay: 1 },
       mqttStatus: { state: 'loi', moTa: 'timeout' },
       gatewayOnline: true,
-      server: DemoData.initialServerState(),
+      server: createEmptyServerState(),
     });
     expect(lockedAndOffline.automation).toBe(SH.Red);
     expect(lockedAndOffline.server).toBe(SH.Red);
@@ -88,9 +88,10 @@ describe('Sidebar grouping & status indicators', () => {
       mqttStatus: { state: 'da_noi' },
       gatewayOnline: true,
       server: {
-        ...DemoData.initialServerState(),
+        ...createEmptyServerState(),
         isRealData: true,
-        metric: { ...DemoData.initialServerState().metric, cpuTempC: 55 },
+        hasMetric: true,
+        metric: { ...createEmptyServerState().metric, cpuTempC: 55 },
         containers: [
           {
             name: 'mosquitto',

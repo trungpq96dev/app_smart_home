@@ -461,10 +461,34 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                     showWifi -> WifiScreen(
                         wifi = wifi,
                         onBack = { showWifi = false },
+                        onScan = {
+                            vm.quetWifi()
+                            toast("Đã gửi lệnh quét lại Router WiFi.")
+                        },
                         onReboot = {
                             vm.rebootWifi()
-                            toast("Đã gửi lệnh khởi động lại modem TP-Link!")
+                            toast("Đã gửi lệnh khởi động lại Router WiFi.")
                         },
+                        onToggleTrusted = { mac ->
+                            vm.toggleWifiTrusted(mac)
+                            toast("Đã cập nhật trạng thái tin cậy cho $mac.")
+                        },
+                        onAllowMac = { mac ->
+                            vm.choPhepWifiMac(mac)
+                            toast("Đã duyệt cho phép & tin cậy $mac.")
+                        },
+                        onDismissUnknown = { mac ->
+                            vm.boQuaWifiMac(mac)
+                            toast("Đã bỏ qua cảnh báo thiết bị $mac.")
+                        },
+                        onToggleSecurity = { key ->
+                            vm.toggleWifiSecurity(key)
+                        },
+                        onClearLogs = {
+                            vm.xoaNhatKyWifi()
+                            toast("Đã xóa nhật ký kết nối WiFi.")
+                        },
+                        onNotice = { msg -> toast(msg) },
                         onYeuCauPinAdmin = yeuCauPinAdmin,
                     )
 
@@ -566,6 +590,18 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         onOpenLich = { current = Dest.UTILITIES.route },
                         congTac = congTac,
                         choCongTac = choCongTac,
+                        dien = dien,
+                        ketNoi = ketNoi,
+                        bomNuoc = bomNuoc,
+                        ketNoiBom = ketNoiBom,
+                        cuktech = cuktech,
+                        gasMqtt = gasMqtt,
+                        cameraRecorder = cameraRecorder,
+                        onOpenChiTietDien = { showChiTietDien = true },
+                        onOpenAutomation = { current = Dest.AUTOMATION.route },
+                        onOpenSensors = { current = Dest.SENSORS.route },
+                        onOpenServer = { current = Dest.SERVER.route },
+                        onOpenSettings = { current = Dest.SETTINGS.route },
                         onRoomQuickAction = { roomId, actionId ->
                             val r = state.rooms.firstOrNull { it.id == roomId }
                             when {
