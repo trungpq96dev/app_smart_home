@@ -429,6 +429,28 @@ class MqttDien {
         }
     }
 
+    /**
+     * Dat hoac xoa ten tuy chinh (custom alias) cho mot cong sac tren `cuktech_classifier.js`.
+     *
+     * Topic: `cuktech/charger/<c1|c2|c3|a>/set_profile`.
+     * Payload: `{"alias": "..."}` hoac `{"clearAlias": true}` (khong retained).
+     */
+    fun guiAliasCuktech(cong: CongSacId, alias: String?): KetQuaGui {
+        val c = client ?: return KetQuaGui.ChuaNoiBroker
+        if (!c.isConnected) return KetQuaGui.ChuaNoiBroker
+        val json = CuktechTopic.payloadDatTen(alias)
+        return try {
+            val msg = MqttMessage(json.toByteArray(Charsets.UTF_8)).apply {
+                qos = 1
+                isRetained = false
+            }
+            c.publish(CuktechTopic.topicDatTen(cong), msg)
+            KetQuaGui.DaGui("alias-${cong.khoaTopic}")
+        } catch (e: Exception) {
+            KetQuaGui.Loi(e.message ?: "không gửi được tên thiết bị lên broker")
+        }
+    }
+
     fun ngat() {
         val c = client ?: return
         client = null

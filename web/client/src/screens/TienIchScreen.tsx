@@ -1,9 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Moon, Sparkles, Sun, Timer } from 'lucide-react';
+import { Bot, Calendar, ChevronLeft, ChevronRight, Moon, Sparkles, Sun, Timer } from 'lucide-react';
 import { AmLich } from '../data/amLich.js';
-import { FlatButton, SectionHeader, SmartCard, StatusPill } from '../components/Common.js';
+import {
+  computeEffectiveSummary,
+  loadActiveAntigravityId,
+  loadAntigravityAccounts,
+  loadAntigravitySettings,
+} from '../data/antigravity.js';
+import { AntigravityPanel, type AntigravitySummaryBadge } from '../components/AntigravityPanel.js';
+import { ChoiceChip, FlatButton, SectionHeader, SmartCard, StatusPill } from '../components/Common.js';
 import { StatTile } from '../components/Tiles.js';
 import { SH, tint } from '../theme/colors.js';
+
+type TienIchTab = 'calendar' | 'antigravity';
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const THU_DAY_DU = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -13,6 +22,17 @@ function daysInMonth(year: number, month: number): number {
 }
 
 export function TienIchScreen() {
+  const [activeTab, setActiveTab] = useState<TienIchTab>('calendar');
+  const [agBadge, setAgBadge] = useState<AntigravitySummaryBadge>(() => {
+    const accounts = loadAntigravityAccounts();
+    const savedId = loadActiveAntigravityId();
+    const active = accounts.find((a) => a.id === savedId) ?? accounts[0] ?? null;
+    if (!active) return { count: 0, activeAvg: null, isLow: false };
+    const settings = loadAntigravitySettings();
+    const s = computeEffectiveSummary(active.quotaLimits, settings.alertThreshold);
+    return { count: accounts.length, activeAvg: s.avg, isLow: s.isLow };
+  });
+
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth() + 1);
@@ -148,8 +168,48 @@ export function TienIchScreen() {
 
   return (
     <div className="flex flex-col gap-2.5 lg:h-full lg:overflow-hidden">
-      {/* Top Row: 4 Today StatTiles */}
-      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* Sub-navigation tabs inside Utilities */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <ChoiceChip
+            label="Lịch Vạn Niên"
+            icon={<Calendar size={14} />}
+            selected={activeTab === 'calendar'}
+            color={SH.Blue}
+            onClick={() => setActiveTab('calendar')}
+          />
+          <ChoiceChip
+            label={
+              agBadge.activeAvg !== null
+                ? `Token Antigravity · ${Math.round(agBadge.activeAvg)}%`
+                : 'Token Antigravity'
+            }
+            icon={<Bot size={14} />}
+            selected={activeTab === 'antigravity'}
+            color={agBadge.isLow ? SH.Red : SH.Cyan}
+            onClick={() => setActiveTab('antigravity')}
+          />
+        </div>
+
+        <StatusPill
+          label={
+            activeTab === 'calendar'
+              ? 'Âm lịch Việt Nam (GMT+7)'
+              : agBadge.count > 0
+                ? `${agBadge.count} tài khoản đã lưu`
+                : 'Realtime Tunnel · Cloud Vault'
+          }
+          color={activeTab === 'calendar' ? SH.Green : agBadge.isLow ? SH.Red : SH.Cyan}
+          pulse={activeTab === 'antigravity' && agBadge.isLow}
+        />
+      </div>
+
+      {activeTab === 'antigravity' ? (
+        <AntigravityPanel onSummaryChange={setAgBadge} />
+      ) : (
+        <>
+          {/* Top Row: 4 Today StatTiles */}
+          <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <StatTile
           label="Dương lịch hôm nay"
           value={todaySummary.solarStr}
@@ -357,6 +417,8 @@ export function TienIchScreen() {
           </SmartCard>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

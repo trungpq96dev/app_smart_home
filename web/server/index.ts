@@ -4,8 +4,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { AdminAuthService } from './adminAuth.js';
+import {
+  checkUbuntuHealthServer,
+  fetchUbuntuRealtimeServer,
+  syncAntigravityServer,
+  unlockCloudVaultServer,
+} from './antigravityProxy.js';
 import { BomNuocBridge } from './bomNuocBridge.js';
 import { ConfigStore } from './configStore.js';
+import { CuktechClassifierService } from './cuktechClassifier.js';
 import { MqttBridge } from './mqttBridge.js';
 import { proxyCameraRecorderHttp } from './cameraRecorderProxy.js';
 import { startCockpitProxyServer } from './cockpitProxy.js';
@@ -20,7 +27,7 @@ import { TelegramAlertService } from './telegramAlerts.js';
 import { TunnelWatcher } from './tunnelWatcher.js';
 import { WebAccessAuthService } from './webAccessAuth.js';
 
-const APP_VERSION = '0.9.10-web';
+const APP_VERSION = '0.9.11-web';
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 
@@ -42,9 +49,30 @@ const telegramAlerts = new TelegramAlertService(() => configStore.getConfig().te
 const tunnelWatcher = new TunnelWatcher(() => configStore.getConfig().telegram);
 tunnelWatcher.start();
 
+const classifierEnabled = process.env.CUKTECH_CLASSIFIER_ENABLED !== 'false';
+const defaultConfigPath =
+  process.env.CONFIG_PATH || path.resolve(process.cwd(), 'data', 'config.json');
+const cuktechClassifier = classifierEnabled
+  ? new CuktechClassifierService({
+      baseTopic: process.env.CUKTECH_BASE_TOPIC || 'cuktech/charger',
+      profileFile:
+        process.env.CUKTECH_PROFILE_FILE ||
+        path.resolve(path.dirname(defaultConfigPath), 'port_profiles.json'),
+      publish: (topic, payload, opts) => {
+        mqttBridge.publishServer(topic, payload, opts);
+      },
+    })
+  : null;
+
 mqttBridge.onMessage((topic, payload) => {
   telegramAlerts.observeMqttMessage(topic, payload);
+  cuktechClassifier?.observeMqttMessage(topic, payload);
 });
+if (cuktechClassifier) {
+  const flushClassifier = () => cuktechClassifier.flushProfilesSync();
+  process.on('SIGINT', flushClassifier);
+  process.on('SIGTERM', flushClassifier);
+}
 mqttBridge.onStatus((status) => {
   telegramAlerts.observeMqttStatus(status);
 });
@@ -284,6 +312,41 @@ app.post('/api/server/docker/action', adminAuth.requireAdmin, async (req, res) =
   const cfg = readDockerControlConfig(configStore.getConfig().mqtt.host);
   const result = await executeDockerControlAction(cfg, req.body?.name, req.body?.action);
   res.status(result.status).json(result);
+});
+
+// ---- Antigravity Token Quota Proxy (Ho tro ca HTTP LAN khong co Web Crypto) ----
+
+app.post('/api/antigravity/unlock', async (req, res) => {
+  const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
+  const forceRefresh = Boolean(req.body?.forceRefresh);
+  const result = await unlockCloudVaultServer(passphrase, forceRefresh);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/antigravity/live', async (req, res) => {
+  const result = await fetchUbuntuRealtimeServer({
+    liveEndpoint: req.body?.liveEndpoint,
+    email: typeof req.body?.email === 'string' ? req.body.email : undefined,
+    alias: typeof req.body?.alias === 'string' ? req.body.alias : undefined,
+    fresh: Boolean(req.body?.fresh),
+  });
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/antigravity/sync', async (req, res) => {
+  const result = await syncAntigravityServer({
+    email: typeof req.body?.email === 'string' ? req.body.email : undefined,
+    alias: typeof req.body?.alias === 'string' ? req.body.alias : undefined,
+    liveEndpoint: req.body?.liveEndpoint,
+    forceFresh: Boolean(req.body?.forceFresh),
+  });
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/antigravity/health', async (req, res) => {
+  const url = typeof req.body?.url === 'string' ? req.body.url : '';
+  const result = await checkUbuntuHealthServer(url);
+  res.json(result);
 });
 
 // Phuc vu client da build o che do production (chiu duoc moi thu muc lam viec)

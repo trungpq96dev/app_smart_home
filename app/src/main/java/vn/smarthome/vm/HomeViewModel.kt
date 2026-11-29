@@ -393,6 +393,67 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Cong dang cho cu sac xac nhan -> UI ve trang thai "dang gui". */
     val choCuktech: StateFlow<Map<CongSacId, Boolean>> = _choCuktech.asStateFlow()
 
+    private val _choAliasCuktech = MutableStateFlow<Set<CongSacId>>(emptySet())
+
+    /** Cong dang cho `cuktech_classifier.js` xac nhan doi/xoa ten tuy chinh (alias). */
+    val choAliasCuktech: StateFlow<Set<CongSacId>> = _choAliasCuktech.asStateFlow()
+
+    /**
+     * Dat hoac xoa ten tuy chinh (custom alias) cho mot cong sac qua `cuktech/charger/<port>/set_profile`.
+     *
+     * Khi `cuktech_classifier.js` nhan lenh se publish lai `cuktech/charger/<port>/state`
+     * ngay lap tuc; app doi soat toi da 8 giay de xac nhan va thong bao ket qua.
+     */
+    fun datAliasCuktech(cong: CongSacId, alias: String?, baoKetQua: (String) -> Unit) {
+        if (cong in _choAliasCuktech.value) return
+        val sach = alias?.trim()?.take(64)?.ifBlank { null }
+
+        when (val kq = mqtt.guiAliasCuktech(cong, sach)) {
+            is KetQuaGui.ChuaNoiBroker -> {
+                baoKetQua("Chưa nối được broker nên chưa gửi được tên cổng ${cong.nhan}.")
+                return
+            }
+
+            is KetQuaGui.Loi -> {
+                baoKetQua("Không gửi được tên cổng ${cong.nhan}: " + kq.moTa)
+                return
+            }
+
+            is KetQuaGui.DaGui -> Unit
+        }
+
+        _choAliasCuktech.update { it + cong }
+
+        viewModelScope.launch {
+            val hetHan = System.currentTimeMillis() + 8_000L
+            while (System.currentTimeMillis() < hetHan) {
+                val nd = cuktech.value.nhanDien[cong]
+                val daKhop = if (sach == null) {
+                    nd != null && nd.customAlias == null && nd.confidence != "custom_alias"
+                } else {
+                    nd != null && (
+                        nd.customAlias == sach ||
+                            (nd.confidence == "custom_alias" && nd.device == sach)
+                        )
+                }
+                if (daKhop) {
+                    _choAliasCuktech.update { it - cong }
+                    baoKetQua(
+                        if (sach == null) "Đã xóa tên cố định cổng ${cong.nhan} (quay về tự nhận diện)."
+                        else "Đã đặt tên cổng ${cong.nhan}: $sach"
+                    )
+                    return@launch
+                }
+                delay(300)
+            }
+            _choAliasCuktech.update { it - cong }
+            baoKetQua(
+                if (sach == null) "Đã gửi lệnh xóa tên cổng ${cong.nhan} lên broker."
+                else "Đã gửi tên \"$sach\" cho cổng ${cong.nhan} lên broker."
+            )
+        }
+    }
+
     /**
      * Bat/tat mot cong cua cu sac, roi DOI SOAT xem no co that su nghe khong.
      *

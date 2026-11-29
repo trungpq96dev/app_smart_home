@@ -332,4 +332,122 @@ class CuktechStateTest {
         assertEquals(truoc, CuktechState.gop(truoc, "cuktech/rssi/", goiRssiServer))
         assertEquals(truoc, CuktechState.gop(truoc, "cuktech/rssi/a/b", goiRssiServer))
     }
+
+    // --- Nhan dien thiet bi & Custom Alias (`cuktech/charger/<port>/state` & `set_profile`) ---
+
+    private val goiStateC1 = """
+        {
+          "port": "C1",
+          "connected": true,
+          "device": "iPhone Plus / Pro / Pro Max",
+          "autoDetected": "iPhone Plus / Pro / Pro Max",
+          "stage": "Sạc nhanh",
+          "power": 26.45,
+          "peakPower": 26.82,
+          "voltage": 9.02,
+          "current": 2.93,
+          "protocol": "PD",
+          "confidence": "high",
+          "durationSec": 142
+        }
+    """.trimIndent()
+
+    @Test
+    fun doc_duoc_trang_thai_nhan_dien_tu_topic_state_cua_classifier() {
+        val t0 = 2_000_000L
+        val st = CuktechState.gop(CuktechState(), "cuktech/charger/c1/state", goiStateC1, t0)
+
+        assertTrue(st.coSoThat)
+        assertFalse(st.coStatus)
+        assertFalse("chua tung nhan status thi khong bao mau thuan", st.coMauThuan(t0 + 5_000))
+
+        val nd = st.nhanDien[CongSacId.C1]!!
+        assertTrue(nd.connected)
+        assertEquals("iPhone Plus / Pro / Pro Max", nd.device)
+        assertEquals("iPhone Plus / Pro / Pro Max", nd.autoDetected)
+        assertEquals("Sạc nhanh", nd.stage)
+        assertEquals(26.45f, nd.power, 0.01f)
+        assertEquals(26.82f, nd.peakPower, 0.01f)
+        assertEquals(9.02f, nd.voltage, 0.01f)
+        assertEquals(2.93f, nd.current, 0.01f)
+        assertEquals("PD", nd.protocol)
+        assertEquals("high", nd.confidence)
+        assertEquals(142, nd.durationSec)
+        assertEquals("2p 22s", nd.nhanThoiLuong())
+        assertFalse(nd.dangDungAlias)
+
+        // Dong bo luon sang bang cong de tong cong suat va 4 the cong hoat dong ke ca khi khong co topic port/
+        val c1 = st.cong[CongSacId.C1]!!
+        assertTrue(c1.dangChay)
+        assertEquals(26.45f, c1.oat, 0.01f)
+        assertEquals(26.45f, st.tongOat, 0.01f)
+    }
+
+    @Test
+    fun nhan_dien_custom_alias_va_xoa_khi_rut_cap_nhung_van_giu_alias_neu_classifier_gui() {
+        val goiAlias = """
+            {
+              "port": "C2",
+              "connected": true,
+              "device": "iPhone 16 Plus của tôi",
+              "autoDetected": "iPhone Plus / Pro / Pro Max",
+              "customAlias": "iPhone 16 Plus của tôi",
+              "stage": "Sạc duy trì (>80%)",
+              "power": 9.5,
+              "peakPower": 26.8,
+              "voltage": 9.0,
+              "current": 1.05,
+              "protocol": "PD",
+              "confidence": "custom_alias",
+              "durationSec": 3665
+            }
+        """.trimIndent()
+        var st = CuktechState.gop(CuktechState(), CuktechTopic.topicNhanDien(CongSacId.C2), goiAlias)
+        val nd = st.nhanDien[CongSacId.C2]!!
+        assertTrue(nd.dangDungAlias)
+        assertEquals("iPhone 16 Plus của tôi", nd.customAlias)
+        assertEquals("Tên cố định", nd.nhanTinCay())
+        assertEquals("1g 1p", nd.nhanThoiLuong())
+
+        // Rut cap nhung classifier van bao customAlias da ghim
+        val goiIdle = """
+            {
+              "port": "C2",
+              "connected": false,
+              "device": "Trống",
+              "autoDetected": "None",
+              "customAlias": "iPhone 16 Plus của tôi",
+              "stage": "Idle",
+              "power": 0,
+              "peakPower": 0,
+              "voltage": 0,
+              "current": 0,
+              "protocol": "None",
+              "confidence": "N/A",
+              "durationSec": 0
+            }
+        """.trimIndent()
+        st = CuktechState.gop(st, CuktechTopic.topicNhanDien(CongSacId.C2), goiIdle)
+        val idle = st.nhanDien[CongSacId.C2]!!
+        assertFalse(idle.connected)
+        assertFalse(st.cong[CongSacId.C2]!!.dangChay)
+        assertEquals("iPhone 16 Plus của tôi", idle.customAlias)
+    }
+
+    @Test
+    fun tao_topic_va_payload_set_profile_chuan_cho_dat_va_xoa_alias() {
+        assertEquals("cuktech/charger/c1/set_profile", CuktechTopic.topicDatTen(CongSacId.C1))
+        assertEquals("cuktech/charger/a/set_profile", CuktechTopic.topicDatTen(CongSacId.USB_A))
+
+        val datJson = org.json.JSONObject(CuktechTopic.payloadDatTen("  iPhone 16 Plus của tôi  "))
+        assertEquals("iPhone 16 Plus của tôi", datJson.getString("alias"))
+        assertFalse(datJson.has("clearAlias"))
+
+        val xoaJson = org.json.JSONObject(CuktechTopic.payloadDatTen(null))
+        assertTrue(xoaJson.getBoolean("clearAlias"))
+        assertFalse(xoaJson.has("alias"))
+
+        val xoaTrang = org.json.JSONObject(CuktechTopic.payloadDatTen("   "))
+        assertTrue(xoaTrang.getBoolean("clearAlias"))
+    }
 }

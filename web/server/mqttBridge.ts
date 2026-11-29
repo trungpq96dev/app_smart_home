@@ -24,6 +24,10 @@ const PUBLISH_ALLOWLIST = new Set([
   'cuktech/charger/port',
   'cuktech/charger/ble',
   'cuktech/charger/set',
+  'cuktech/charger/c1/set_profile',
+  'cuktech/charger/c2/set_profile',
+  'cuktech/charger/c3/set_profile',
+  'cuktech/charger/a/set_profile',
   'camera/cmd',
 ]);
 
@@ -110,6 +114,20 @@ export class MqttBridge {
 
   getStatus(): KetNoiStatus {
     return this.status;
+  }
+
+  /** Publish noi bo tu server (vi du CuktechClassifierService publish `cuktech/charger/<port>/state`). */
+  publishServer(
+    topic: string,
+    payload: string,
+    opts: { qos?: 0 | 1; retain?: boolean } = {},
+  ): boolean {
+    if (!this.client || !this.client.connected) return false;
+    this.client.publish(topic, payload, {
+      qos: opts.qos ?? 1,
+      retain: opts.retain ?? false,
+    });
+    return true;
   }
 
   onMessage(cb: (topic: string, payload: string, ts: number, retain: boolean) => void): () => void {

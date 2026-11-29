@@ -3,6 +3,7 @@ package vn.smarthome.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,18 +18,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PowerOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UsbOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +56,9 @@ import vn.smarthome.data.cuktech.CongSacId
 import vn.smarthome.data.cuktech.CuktechCaiDat
 import vn.smarthome.data.cuktech.CuktechPiid
 import vn.smarthome.data.cuktech.CuktechState
+import vn.smarthome.data.cuktech.CuktechTopic
 import vn.smarthome.data.cuktech.KichBan
+import vn.smarthome.data.cuktech.NhanDienCong
 import vn.smarthome.data.cuktech.SongBle
 import vn.smarthome.ui.components.Dot
 import vn.smarthome.ui.components.EmptyState
@@ -82,18 +92,23 @@ fun CamBienScreen(
     /** PIID dang cho cu sac xac nhan. */
     choCaiDat: Set<Int> = emptySet(),
     onDatCaiDat: (Int, Int) -> Unit = { _, _ -> },
+    /** Cong dang cho `cuktech_classifier.js` xac nhan doi/xoa ten tuy chinh. */
+    choAlias: Set<CongSacId> = emptySet(),
+    onDatAlias: (CongSacId, String?) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
     var hopThoai by remember { mutableStateOf<HopThoaiCaiDat?>(null) }
+    var congDoiTen by remember { mutableStateOf<CongSacId?>(null) }
 
     Column(Modifier.fillMaxSize()) {
 
         val (chu, mau) = when {
             !cuktech.coSoThat -> "CHƯA CÓ SỐ" to SH.TextOff
             dangNoiLai -> "ĐANG NỐI LẠI" to SH.Amber
-            cuktech.matKetNoiThat() -> "MẤT KẾT NỐI" to SH.Red
+            cuktech.coStatus && cuktech.matKetNoiThat() -> "MẤT KẾT NỐI" to SH.Red
             cuktech.coMauThuan() -> "TRẠNG THÁI CŨ" to SH.Amber
-            !cuktech.xacThuc -> "CHƯA XÁC THỰC" to SH.Amber
+            cuktech.coStatus && !cuktech.xacThuc -> "CHƯA XÁC THỰC" to SH.Amber
+            !cuktech.coStatus && cuktech.laSoCu() -> "SỐ CŨ" to SH.Amber
             else -> "ĐANG NỐI" to SH.Green
         }
 
@@ -177,9 +192,12 @@ fun CamBienScreen(
                     TheCongSac(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         cong = cong,
+                        nhanDien = cuktech.nhanDien[cong.id],
                         biTat = cuktech.congBiTat(cong.id),
                         dangCho = dangCho[cong.id],
+                        dangChoAlias = cong.id in choAlias,
                         onDat = { bat -> onDatCong(cong.id, bat) },
+                        onMoDoiTen = { congDoiTen = cong.id },
                     )
                 }
             }
@@ -191,6 +209,22 @@ fun CamBienScreen(
                 onMoHopThoai = { hopThoai = it },
             )
         }
+    }
+
+    congDoiTen?.let { cong ->
+        HopThoaiDoiTenCong(
+            cong = cong,
+            nhanDien = cuktech.nhanDien[cong],
+            onLuu = { aliasMoi ->
+                onDatAlias(cong, aliasMoi)
+                congDoiTen = null
+            },
+            onXoaAlias = {
+                onDatAlias(cong, null)
+                congDoiTen = null
+            },
+            onDong = { congDoiTen = null },
+        )
     }
 
     when (hopThoai) {
@@ -239,9 +273,9 @@ private enum class HopThoaiCaiDat { KICH_BAN, SANG_MAN, HEN_GIO }
  */
 @Composable
 private fun BangCanhBao(ct: CuktechState, dangNoiLai: Boolean, onNoiLai: () -> Unit) {
-    val matThat = ct.matKetNoiThat()
+    val matThat = ct.coStatus && ct.matKetNoiThat()
     val mauThuan = ct.coMauThuan()
-    val chuaXacThuc = ct.noiDuoc && !ct.xacThuc
+    val chuaXacThuc = ct.coStatus && ct.noiDuoc && !ct.xacThuc
     // Song yeu la canh bao RIENG, hien ca khi dang noi duoc: no la thu giai
     // thich vi sao lat nua lai mat ket noi. Doi den luc mat moi noi thi nguoi
     // dung da di kiem tra nham cho roi.
@@ -463,9 +497,12 @@ private fun mauCong(id: CongSacId): Color = when (id) {
 private fun TheCongSac(
     modifier: Modifier,
     cong: CongSac,
+    nhanDien: NhanDienCong?,
     biTat: Boolean?,
     dangCho: Boolean?,
+    dangChoAlias: Boolean,
     onDat: (Boolean) -> Unit,
+    onMoDoiTen: () -> Unit,
 ) {
     val tat = biTat == true
     val mau: Color = when {
@@ -482,12 +519,44 @@ private fun TheCongSac(
             Text(cong.id.nhan, style = SHType.CardTitle, color = SH.Text)
             Spacer(Modifier.weight(1f))
 
+            NutDoiTen(
+                coAlias = nhanDien?.dangDungAlias == true,
+                dangCho = dangChoAlias,
+                congNhan = cong.id.nhan,
+                onBam = onMoDoiTen,
+            )
+
             // Chua biet trang thai cong (chua nhan goi settings) thi KHONG ve
             // nut bat/tat: ve ra la phai doan no dang bat hay dang tat.
             if (biTat != null) {
+                Spacer(Modifier.width(6.dp))
                 NutNguon(dangBat = !tat, dangCho = dangCho, onBam = { onDat(tat) })
             }
         }
+
+        Spacer(Modifier.height(6.dp))
+
+        val (tenThietBi, mauTen) = when {
+            dangChoAlias -> "Đang lưu tên…" to SH.Amber
+            nhanDien != null && (cong.dangChay || nhanDien.connected) -> {
+                nhanDien.device to if (nhanDien.dangDungAlias) SH.Cyan else SH.Text
+            }
+            nhanDien?.customAlias != null -> "Ghim: ${nhanDien.customAlias}" to SH.Cyan
+            else -> "Chạm để đặt tên cổng" to SH.TextOff
+        }
+
+        Text(
+            text = tenThietBi,
+            style = if (cong.dangChay || nhanDien?.connected == true) SHType.BodyMed else SHType.Caption,
+            color = mauTen,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .then(if (dangChoAlias) Modifier else Modifier.clickable(onClick = onMoDoiTen))
+                .padding(vertical = 2.dp),
+        )
 
         Spacer(Modifier.weight(1f))
 
@@ -500,14 +569,60 @@ private fun TheCongSac(
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
         Text(
             "${soLe1(cong.volt)} V · ${soLe2(cong.ampe)} A",
             style = SHType.Body, color = SH.TextDim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
 
+        if (nhanDien != null && (cong.dangChay || nhanDien.connected) &&
+            (nhanDien.peakPower > 0f || nhanDien.durationSec > 0)
+        ) {
+            Spacer(Modifier.height(2.dp))
+            val chiTietPhien = buildList {
+                if (nhanDien.peakPower > 0f) add("Đỉnh ${soLe1(nhanDien.peakPower)} W")
+                if (nhanDien.durationSec > 0) add(nhanDien.nhanThoiLuong())
+            }.joinToString(" · ")
+            Text(
+                chiTietPhien,
+                style = SHType.Caption,
+                color = SH.TextOff,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
         Spacer(Modifier.weight(1f))
+
+        val giaiDoan = if (
+            dangCho == null && !tat && nhanDien != null &&
+            (cong.dangChay || nhanDien.connected) &&
+            !nhanDien.stage.equals("Idle", ignoreCase = true)
+        ) {
+            nhanDien.stage
+        } else {
+            null
+        }
+
+        if (giaiDoan != null) {
+            val mauStage = when {
+                giaiDoan.contains("nhanh", ignoreCase = true) -> SH.Green
+                giaiDoan.contains("duy trì", ignoreCase = true) || giaiDoan.contains("80%") -> SH.Amber
+                giaiDoan.contains("nhỏ giọt", ignoreCase = true) || giaiDoan.contains("Đầy", ignoreCase = true) -> SH.Cyan
+                else -> SH.TextDim
+            }
+            Text(
+                giaiDoan,
+                style = SHType.Caption,
+                color = mauStage,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
 
         StatusPill(
             when {
@@ -522,6 +637,36 @@ private fun TheCongSac(
                 else -> SH.TextOff
             },
             showDot = dangCho != null,
+        )
+    }
+}
+
+/** Nut nho doi ten thiet bi (alias) cua tung cong qua MQTT `set_profile`. */
+@Composable
+private fun NutDoiTen(
+    coAlias: Boolean,
+    dangCho: Boolean,
+    congNhan: String,
+    onBam: () -> Unit,
+) {
+    val mau = when {
+        dangCho -> SH.Amber
+        coAlias -> SH.Cyan
+        else -> SH.TextDim
+    }
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(mau.tint(0.16f))
+            .then(if (dangCho) Modifier else Modifier.clickable(onClick = onBam)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Edit,
+            contentDescription = "Đổi tên cổng $congNhan",
+            tint = mau,
+            modifier = Modifier.size(15.dp),
         )
     }
 }
@@ -790,6 +935,168 @@ private fun KhungHopThoai(
                             .clickable(onClick = onDong)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+private val GOI_Y_ALIAS = listOf(
+    "iPhone 16 Pro Max",
+    "iPhone 16 Plus",
+    "MacBook Pro",
+    "MacBook Air",
+    "iPad Pro",
+    "AirPods / Watch",
+    "Samsung Ultra",
+    "Xiaomi",
+)
+
+/**
+ * Hop thoai dat/xoa ten co dinh (customAlias) cho tung cong C1/C2/C3/USB-A.
+ * Gui payload len `cuktech/charger/<port>/set_profile`.
+ */
+@Composable
+private fun HopThoaiDoiTenCong(
+    cong: CongSacId,
+    nhanDien: NhanDienCong?,
+    onLuu: (String) -> Unit,
+    onXoaAlias: () -> Unit,
+    onDong: () -> Unit,
+) {
+    var ten by remember(cong, nhanDien?.customAlias) {
+        mutableStateOf(nhanDien?.customAlias ?: "")
+    }
+    val hopLe = ten.trim().isNotEmpty()
+
+    Dialog(onDismissRequest = onDong) {
+        Surface(
+            modifier = Modifier.width(480.dp),
+            shape = RoundedCornerShape(Dim.CardRadius),
+            color = SH.Card,
+            border = BorderStroke(Dim.BorderWidth, SH.Border),
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Đặt tên cổng ${cong.nhan}", style = SHType.PageTitle, color = SH.Text)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Gửi lên ${CuktechTopic.topicDatTen(cong)} để luôn ưu tiên hiển thị tên này cho cổng ${cong.nhan}.",
+                    style = SHType.Caption,
+                    color = SH.TextOff,
+                )
+
+                if (nhanDien != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SH.Bg)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            "Tự động nhận diện: ${nhanDien.autoDetected} · ${nhanDien.nhanTinCay()}",
+                            style = SHType.Caption,
+                            color = SH.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (nhanDien.connected) {
+                            Text(
+                                "Phiên hiện tại: ${nhanDien.stage} · Đỉnh ${soLe1(nhanDien.peakPower)} W · ${nhanDien.nhanThoiLuong()}",
+                                style = SHType.Caption,
+                                color = SH.TextOff,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = ten,
+                    onValueChange = { if (it.length <= 64) ten = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Tên thiết bị cố định", style = SHType.Caption) },
+                    placeholder = { Text("Ví dụ: iPhone 16 Plus của tôi", style = SHType.Body) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = SH.Text,
+                        unfocusedTextColor = SH.Text,
+                        focusedBorderColor = SH.Cyan,
+                        unfocusedBorderColor = SH.Border,
+                        focusedLabelColor = SH.Cyan,
+                        unfocusedLabelColor = SH.TextDim,
+                        focusedPlaceholderColor = SH.TextOff,
+                        unfocusedPlaceholderColor = SH.TextOff,
+                        cursorColor = SH.Cyan,
+                    ),
+                )
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GOI_Y_ALIAS.forEach { goiY ->
+                        val dangGiong = ten.trim().equals(goiY, ignoreCase = true)
+                        Text(
+                            goiY,
+                            style = SHType.Caption,
+                            color = if (dangGiong) SH.Cyan else SH.TextDim,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (dangGiong) SH.Cyan.tint(0.18f) else SH.Border.tint(0.45f)
+                                )
+                                .clickable { ten = goiY }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onXoaAlias,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SH.Amber),
+                        border = BorderStroke(1.dp, SH.Amber.tint(0.5f)),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Dùng tự động", style = SHType.Button, color = SH.Amber)
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Text(
+                        "Hủy",
+                        style = SHType.Button,
+                        color = SH.TextDim,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDong)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = { if (hopLe) onLuu(ten.trim()) },
+                        enabled = hopLe,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SH.Blue,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text("Lưu tên", style = SHType.Button, color = Color.White)
+                    }
                 }
             }
         }

@@ -21,6 +21,33 @@ object CuktechTopic {
     /** Tien to cua 4 topic cong roi: `.../port/c1` `c2` `c3` `a`. */
     const val TIEN_TO_CONG = "cuktech/charger/port/"
 
+    /** Tien to chung cua bo nhan dien thiet bi: `cuktech/charger/<port>/state` & `.../set_profile`. */
+    const val TIEN_TO_CHARGER = "cuktech/charger/"
+
+    /** Topic retained JSON trang thai + nhan dien thiet bi cua tung cong: `cuktech/charger/c1/state`. */
+    fun topicNhanDien(cong: CongSacId): String = "${TIEN_TO_CHARGER}${cong.khoaTopic}/state"
+
+    /** Topic app GHI de dat/xoa ten tuy chinh (alias) cua tung cong: `cuktech/charger/c1/set_profile`. */
+    fun topicDatTen(cong: CongSacId): String = "${TIEN_TO_CHARGER}${cong.khoaTopic}/set_profile"
+
+    /** Tao payload JSON cho `set_profile`: dat alias hoac xoa ve tu dong nhan dien. */
+    fun payloadDatTen(alias: String?): String {
+        val sach = alias?.trim()?.take(64).orEmpty()
+        return if (sach.isEmpty()) {
+            JSONObject().put("clearAlias", true).toString()
+        } else {
+            JSONObject().put("alias", sach).toString()
+        }
+    }
+
+    /** Tach cong tu topic `cuktech/charger/<c1|c2|c3|a>/state`. */
+    fun congTuTopicNhanDien(topic: String): CongSacId? {
+        if (!topic.startsWith(TIEN_TO_CHARGER) || !topic.endsWith("/state")) return null
+        val giua = topic.removePrefix(TIEN_TO_CHARGER).removeSuffix("/state")
+        if (giua.isBlank() || giua.contains('/')) return null
+        return CongSacId.tuTopic(giua)
+    }
+
     /**
      * Topic app GHI de bat/tat cong sac: `{"port":"c1","action":"on"}`.
      *
@@ -266,6 +293,88 @@ data class CongSac(
 }
 
 /**
+ * Thong tin nhan dien thiet bi & phien sac tu `cuktech/charger/<c1|c2|c3|a>/state`
+ * do `cuktech_classifier.js` publish (retained JSON).
+ */
+data class NhanDienCong(
+    val id: CongSacId,
+    val connected: Boolean = false,
+    val device: String = "Trống",
+    val autoDetected: String = "None",
+    /** Ten tuy chinh nguoi dung dat cho cong nay (null = dung tu dong nhan dien). */
+    val customAlias: String? = null,
+    val stage: String = "Idle",
+    val power: Float = 0f,
+    val peakPower: Float = 0f,
+    val voltage: Float = 0f,
+    val current: Float = 0f,
+    val protocol: String = "None",
+    val confidence: String = "N/A",
+    val durationSec: Int = 0,
+) {
+    val dangDungAlias: Boolean
+        get() = confidence == "custom_alias" || !customAlias.isNullOrBlank()
+
+    fun nhanTinCay(): String = when (confidence) {
+        "custom_alias" -> "Tên cố định"
+        "protocol_exact" -> "Chuẩn giao thức"
+        "high" -> "Tin cậy cao"
+        "medium" -> "Trung bình"
+        "low" -> "Tham khảo"
+        "profile_cache" -> "Nhớ theo cổng"
+        "detecting" -> "Đang dò"
+        else -> "—"
+    }
+
+    fun nhanThoiLuong(): String {
+        if (durationSec <= 0) return "—"
+        val gio = durationSec / 3600
+        val phut = (durationSec % 3600) / 60
+        val giay = durationSec % 60
+        return when {
+            gio > 0 -> "${gio}g ${phut}p"
+            phut > 0 -> "${phut}p ${giay}s"
+            else -> "${giay}s"
+        }
+    }
+
+    companion object {
+        fun doc(id: CongSacId, o: JSONObject): NhanDienCong {
+            val connected = o.optBoolean("connected", false)
+            val rawAlias = if (o.has("customAlias") && !o.isNull("customAlias")) {
+                o.optString("customAlias", "").trim().ifBlank { null }
+            } else {
+                null
+            }
+            val device = o.optString("device", "").trim().ifBlank {
+                if (connected) "Đang nhận diện..." else "Trống"
+            }
+            val confidence = o.optString("confidence", "N/A").trim().ifBlank { "N/A" }
+            val customAlias = rawAlias ?: if (confidence == "custom_alias" && device != "Trống") {
+                device
+            } else {
+                null
+            }
+            return NhanDienCong(
+                id = id,
+                connected = connected,
+                device = device,
+                autoDetected = o.optString("autoDetected", "None").trim().ifBlank { "None" },
+                customAlias = customAlias,
+                stage = o.optString("stage", "Idle").trim().ifBlank { "Idle" },
+                power = o.optDouble("power", 0.0).toFloat().coerceAtLeast(0f),
+                peakPower = o.optDouble("peakPower", 0.0).toFloat().coerceAtLeast(0f),
+                voltage = o.optDouble("voltage", 0.0).toFloat().coerceAtLeast(0f),
+                current = o.optDouble("current", 0.0).toFloat().coerceAtLeast(0f),
+                protocol = o.optString("protocol", "None").trim().ifBlank { "None" },
+                confidence = confidence,
+                durationSec = o.optInt("durationSec", 0).coerceAtLeast(0),
+            )
+        }
+    }
+}
+
+/**
  * Suc song BLE do duoc tai MOT diem do.
  *
  * Vi sao man hinh can con so nay: ngay 21/11/2026 cu sac rot ket noi 37 lan
@@ -354,6 +463,8 @@ data class SongBle(
  */
 data class CuktechState(
     val coSoThat: Boolean = false,
+    /** Da tung nhan goi `cuktech/charger/status` (de phan biet co `connected` that voi chua co). */
+    val coStatus: Boolean = false,
     /** `connected` trong status: server da noi BLE toi cu sac chua. */
     val noiDuoc: Boolean = false,
     /** `authenticated`: da qua bat tay MiOT chua. Chua xong thi khong co so cong. */
@@ -361,6 +472,8 @@ data class CuktechState(
     val model: String? = null,
     val firmware: String? = null,
     val cong: Map<CongSacId, CongSac> = emptyMap(),
+    /** Thong tin nhan dien thiet bi & alias theo tung cong tu `cuktech/charger/<port>/state`. */
+    val nhanDien: Map<CongSacId, NhanDienCong> = emptyMap(),
     /** null = chua nhan goi `settings` nao. */
     val caiDat: CuktechCaiDat? = null,
     /**
@@ -435,7 +548,7 @@ data class CuktechState(
 
     /** Co bao mat nhung so van ve - ban tin trang thai dang cu, khong phai thiet bi hong. */
     fun coMauThuan(bayGioMs: Long = System.currentTimeMillis()): Boolean =
-        !noiDuoc && !laSoCu(bayGioMs)
+        coStatus && !noiDuoc && !laSoCu(bayGioMs)
 
     /** Thu tu co dinh C1 -> C2 -> C3 -> USB-A, cong thieu thi tra ve cong rong. */
     fun danhSachCong(): List<CongSac> =
@@ -487,6 +600,27 @@ data class CuktechState(
                         caiDat = CuktechCaiDat.doc(JSONObject(payload)),
                     )
 
+                    CuktechTopic.congTuTopicNhanDien(topic) != null -> {
+                        val id = CuktechTopic.congTuTopicNhanDien(topic) ?: return cur
+                        val nd = NhanDienCong.doc(id, JSONObject(payload))
+                        val congCu = cur.cong[id]
+                        val congMoi = CongSac(
+                            id = id,
+                            volt = nd.voltage,
+                            ampe = nd.current,
+                            oat = nd.power,
+                            dangChay = nd.connected,
+                            giaoThuc = if (nd.connected) nd.protocol.ifBlank { "None" } else "idle",
+                            choPhep = congCu?.choPhep,
+                        )
+                        cur.copy(
+                            coSoThat = true,
+                            mocNhanMs = bayGioMs,
+                            cong = cur.cong + (id to congMoi),
+                            nhanDien = cur.nhanDien + (id to nd),
+                        )
+                    }
+
                     else -> cur
                 }
             } catch (_: Exception) {
@@ -514,6 +648,7 @@ data class CuktechState(
 
             return cur.copy(
                 coSoThat = true,
+                coStatus = true,
                 noiDuoc = o.optBoolean("connected", cur.noiDuoc),
                 xacThuc = o.optBoolean("authenticated", cur.xacThuc),
                 model = o.optString("device_model", "").ifBlank { cur.model },

@@ -1,0 +1,13 @@
+{
+  "name": "cuktech-classifier",
+  "version": "1.0.0",
+  "description": "Stateful device profiler & MQTT bridge for CUKTECH 10 Ultra (AD1204U)",
+  "main": "cuktech_classifier.js",
+  "scripts": {
+    "start": "node cuktech_classifier.js",
+    "test": "node --test cuktech_classifier.test.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  }
+}

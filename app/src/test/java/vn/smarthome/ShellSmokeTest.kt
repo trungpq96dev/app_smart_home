@@ -291,6 +291,12 @@ class ShellSmokeTest {
         // o so lieu tren dau lan dong chi tiet ben phai.
         rule.onNodeWithText("Tháng Can Chi").assertIsDisplayed()
         rule.onNodeWithText("Giờ hoàng đạo").assertIsDisplayed()
+
+        // Chuyen sang tab Token Antigravity trong Tien ich
+        rule.onNodeWithText("Token Antigravity").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("Tiện ích · Token Antigravity").assertIsDisplayed()
+        rule.onNodeWithText("Antigravity Token Quota Dashboard").assertIsDisplayed()
     }
 
     @Test

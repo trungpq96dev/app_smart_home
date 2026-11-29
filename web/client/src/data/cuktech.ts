@@ -3,11 +3,35 @@ export const CuktechTopic = {
   STATUS: 'cuktech/charger/status',
   SETTINGS: 'cuktech/charger/settings',
   TIEN_TO_CONG: 'cuktech/charger/port/',
+  TIEN_TO_CHARGER: 'cuktech/charger/',
   CMD_CONG: 'cuktech/charger/port',
   CMD_BLE: 'cuktech/charger/ble',
   CMD_SET: 'cuktech/charger/set',
   TIEN_TO_RSSI: 'cuktech/rssi/',
 } as const;
+
+export function topicNhanDienCong(id: CongSacId): string {
+  return `${CuktechTopic.TIEN_TO_CHARGER}${congSacMeta(id).khoaTopic}/state`;
+}
+
+export function topicDatTenCong(id: CongSacId): string {
+  return `${CuktechTopic.TIEN_TO_CHARGER}${congSacMeta(id).khoaTopic}/set_profile`;
+}
+
+export function payloadDatTenCong(alias: string | null | undefined): string {
+  const sach = (alias ?? '').trim().slice(0, 64);
+  if (!sach) return JSON.stringify({ clearAlias: true });
+  return JSON.stringify({ alias: sach });
+}
+
+export function congTuTopicNhanDien(topic: string): CongSacMeta | undefined {
+  if (!topic.startsWith(CuktechTopic.TIEN_TO_CHARGER) || !topic.endsWith('/state')) {
+    return undefined;
+  }
+  const giua = topic.slice(CuktechTopic.TIEN_TO_CHARGER.length, -'/state'.length);
+  if (!giua || giua.includes('/')) return undefined;
+  return congSacTuTopic(giua);
+}
 
 export type CongSacId = 'C1' | 'C2' | 'C3' | 'USB_A';
 
@@ -181,6 +205,95 @@ export function nhanGiaoThucCong(c: CongSac): string {
   return c.dangChay ? c.giaoThuc : 'Trống';
 }
 
+export interface NhanDienCong {
+  id: CongSacId;
+  connected: boolean;
+  device: string;
+  autoDetected: string;
+  customAlias: string | null;
+  stage: string;
+  power: number;
+  peakPower: number;
+  voltage: number;
+  current: number;
+  protocol: string;
+  confidence: string;
+  durationSec: number;
+}
+
+export function dangDungAliasCong(nd: NhanDienCong | undefined): boolean {
+  if (!nd) return false;
+  return nd.confidence === 'custom_alias' || Boolean(nd.customAlias);
+}
+
+export function nhanTinCayCong(confidence: string): string {
+  switch (confidence) {
+    case 'custom_alias':
+      return 'Tên cố định';
+    case 'protocol_exact':
+      return 'Chuẩn giao thức';
+    case 'high':
+      return 'Tin cậy cao';
+    case 'medium':
+      return 'Trung bình';
+    case 'low':
+      return 'Tham khảo';
+    case 'profile_cache':
+      return 'Nhớ theo cổng';
+    case 'detecting':
+      return 'Đang dò';
+    default:
+      return '—';
+  }
+}
+
+export function nhanThoiLuongSac(durationSec: number): string {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return '—';
+  const total = Math.floor(durationSec);
+  const gio = Math.floor(total / 3600);
+  const phut = Math.floor((total % 3600) / 60);
+  const giay = total % 60;
+  if (gio > 0) return `${gio}g ${phut}p`;
+  if (phut > 0) return `${phut}p ${giay}s`;
+  return `${giay}s`;
+}
+
+export function docNhanDienCong(id: CongSacId, o: Record<string, unknown>): NhanDienCong {
+  const connected = o.connected === true;
+  const rawAlias =
+    typeof o.customAlias === 'string' && o.customAlias.trim() ? o.customAlias.trim() : null;
+  const device =
+    typeof o.device === 'string' && o.device.trim()
+      ? o.device.trim()
+      : connected
+        ? 'Đang nhận diện...'
+        : 'Trống';
+  const confidence =
+    typeof o.confidence === 'string' && o.confidence.trim() ? o.confidence.trim() : 'N/A';
+  const customAlias =
+    rawAlias ?? (confidence === 'custom_alias' && device !== 'Trống' ? device : null);
+  const num = (v: unknown): number => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  return {
+    id,
+    connected,
+    device,
+    autoDetected:
+      typeof o.autoDetected === 'string' && o.autoDetected.trim() ? o.autoDetected.trim() : 'None',
+    customAlias,
+    stage: typeof o.stage === 'string' && o.stage.trim() ? o.stage.trim() : 'Idle',
+    power: num(o.power),
+    peakPower: num(o.peakPower),
+    voltage: num(o.voltage),
+    current: num(o.current),
+    protocol: typeof o.protocol === 'string' && o.protocol.trim() ? o.protocol.trim() : 'None',
+    confidence,
+    durationSec: Math.trunc(num(o.durationSec)),
+  };
+}
+
 export type MucSongBle = 'TOT' | 'KHA' | 'YEU' | 'RAT_YEU' | 'KHONG_RO';
 
 export const MUC_SONG_NHAN: Record<MucSongBle, string> = {
@@ -227,11 +340,13 @@ export function docSongBle(nguonId: string, o: Record<string, unknown>): SongBle
 
 export interface CuktechState {
   coSoThat: boolean;
+  coStatus: boolean;
   noiDuoc: boolean;
   xacThuc: boolean;
   model: string | null;
   firmware: string | null;
   cong: Partial<Record<CongSacId, CongSac>>;
+  nhanDien: Partial<Record<CongSacId, NhanDienCong>>;
   caiDat: CuktechCaiDat | null;
   song: Record<string, SongBle>;
   mocNhanMs: number;
@@ -242,11 +357,13 @@ export const CUKTECH_GIAY_COI_LA_CU = 60;
 export function createEmptyCuktechState(): CuktechState {
   return {
     coSoThat: false,
+    coStatus: false,
     noiDuoc: false,
     xacThuc: false,
     model: null,
     firmware: null,
     cong: {},
+    nhanDien: {},
     caiDat: null,
     song: {},
     mocNhanMs: 0,
@@ -298,7 +415,7 @@ export function cuktechMatKetNoiThat(ct: CuktechState, bayGioMs: number = Date.n
 }
 
 export function cuktechCoMauThuan(ct: CuktechState, bayGioMs: number = Date.now()): boolean {
-  return !ct.noiDuoc && !cuktechLaSoCu(ct, bayGioMs);
+  return ct.coStatus && !ct.noiDuoc && !cuktechLaSoCu(ct, bayGioMs);
 }
 
 export function cuktechDanhSachCong(ct: CuktechState): CongSac[] {
@@ -333,6 +450,7 @@ function docStatus(cur: CuktechState, o: Record<string, unknown>): CuktechState 
   return {
     ...cur,
     coSoThat: true,
+    coStatus: true,
     noiDuoc: typeof o.connected === 'boolean' ? o.connected : cur.noiDuoc,
     xacThuc: typeof o.authenticated === 'boolean' ? o.authenticated : cur.xacThuc,
     model: typeof o.device_model === 'string' && o.device_model.trim() ? o.device_model : cur.model,
@@ -399,6 +517,33 @@ export function gopCuktech(
         coSoThat: true,
         mocNhanMs: bayGioMs,
         caiDat: docCuktechCaiDat(JSON.parse(payload) as Record<string, unknown>),
+      };
+    }
+    const metaState = congTuTopicNhanDien(topic);
+    if (metaState) {
+      const nd = docNhanDienCong(metaState.id, JSON.parse(payload) as Record<string, unknown>);
+      const congCu = cur.cong[metaState.id];
+      const congMoi: CongSac = {
+        id: metaState.id,
+        volt: nd.voltage,
+        ampe: nd.current,
+        oat: nd.power,
+        dangChay: nd.connected,
+        giaoThuc: nd.connected ? (nd.protocol || 'None') : 'idle',
+        choPhep: congCu?.choPhep ?? null,
+      };
+      return {
+        ...cur,
+        coSoThat: true,
+        mocNhanMs: bayGioMs,
+        cong: {
+          ...cur.cong,
+          [metaState.id]: congMoi,
+        },
+        nhanDien: {
+          ...cur.nhanDien,
+          [metaState.id]: nd,
+        },
       };
     }
     return cur;

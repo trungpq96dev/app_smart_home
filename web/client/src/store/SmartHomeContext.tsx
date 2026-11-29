@@ -60,10 +60,13 @@ import {
   type OThietBi,
 } from '../data/congtac.js';
 import {
+  congSacMeta,
   createEmptyCuktechState,
   CuktechTopic,
   cuktechTongOat,
   gopCuktech,
+  payloadDatTenCong,
+  topicDatTenCong,
   type CongSacId,
   type CuktechState,
 } from '../data/cuktech.js';
@@ -388,6 +391,7 @@ interface SmartHomeContextValue {
   choCongTacIds: Record<string, boolean>;
   choCongSac: Partial<Record<CongSacId, boolean>>;
   choCaiDatCuktech: Record<number, boolean>;
+  choAliasCuktech: Partial<Record<CongSacId, boolean>>;
   dangDoiCuktechCong: Partial<Record<CongSacId, boolean>>;
   dangDoiCuktechCaiDat: boolean;
   dangNoiLaiCuktech: boolean;
@@ -454,6 +458,7 @@ interface SmartHomeContextValue {
   bamCongTac: (phong: string, thietBi: string, guiTuGiong?: boolean) => void;
   datCongSac: (id: CongSacId, bat: boolean) => void;
   datCaiDatCuktech: (piid: number, giaTri: number) => void;
+  datAliasCuktech: (id: CongSacId, alias: string | null) => void;
   noiLaiCuktech: () => void;
   guiLenhWifi: (cmd: Record<string, unknown> | string, okMsg?: string) => boolean;
   khoiDongLaiWifi: () => boolean;
@@ -619,6 +624,7 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
   const cuktechNoiLaiDeadline = useRef<number>(0);
   const [choCongSac, setChoCongSac] = useState<Partial<Record<CongSacId, boolean>>>({});
   const [choCaiDatCuktech, setChoCaiDatCuktech] = useState<Record<number, boolean>>({});
+  const [choAliasCuktech, setChoAliasCuktech] = useState<Partial<Record<CongSacId, boolean>>>({});
   const [dangNoiLaiCuktech, setDangNoiLaiCuktech] = useState(false);
   const hallMotionTimersRef = useRef<Record<string, number>>({});
 
@@ -2263,6 +2269,39 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     [publishMqtt, showToast],
   );
 
+  const datAliasCuktech = useCallback(
+    (id: CongSacId, alias: string | null) => {
+      if (mqttStatusRef.current.state !== 'da_noi') {
+        showToast('Chưa nối được với máy chủ MQTT.', 'error');
+        return;
+      }
+      const sach = (alias ?? '').trim().slice(0, 64) || null;
+      const nhanCong = congSacMeta(id).nhan;
+      setChoAliasCuktech((prev) => ({ ...prev, [id]: true }));
+      void publishMqtt(topicDatTenCong(id), payloadDatTenCong(sach)).then((ack) => {
+        setChoAliasCuktech((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        if (!ack.ok) {
+          showToast(
+            `Không gửi được tên cổng ${nhanCong}: ${ack.error || ack.reason || 'lỗi'}`,
+            'error',
+          );
+        } else {
+          showToast(
+            sach
+              ? `Đã đặt tên cổng ${nhanCong}: ${sach}`
+              : `Đã xóa tên cố định cổng ${nhanCong} (quay về tự nhận diện).`,
+            'success',
+          );
+        }
+      });
+    },
+    [publishMqtt, showToast],
+  );
+
   const noiLaiCuktech = useCallback(() => {
     if (mqttStatusRef.current.state !== 'da_noi') {
       showToast('Chưa nối được với máy chủ MQTT.', 'error');
@@ -3627,6 +3666,7 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     choCongTacIds,
     choCongSac,
     choCaiDatCuktech,
+    choAliasCuktech,
     dangDoiCuktechCong,
     dangDoiCuktechCaiDat,
     dangNoiLaiCuktech,
@@ -3685,6 +3725,7 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     bamCongTac,
     datCongSac,
     datCaiDatCuktech,
+    datAliasCuktech,
     noiLaiCuktech,
     guiLenhWifi,
     khoiDongLaiWifi,

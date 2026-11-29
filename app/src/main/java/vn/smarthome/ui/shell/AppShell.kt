@@ -98,6 +98,7 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
     val choCuktech by vm.choCuktech.collectAsStateWithLifecycle()
     val dangNoiLaiCuktech by vm.dangNoiLaiCuktech.collectAsStateWithLifecycle()
     val choCaiDatCuktech by vm.choCaiDatCuktech.collectAsStateWithLifecycle()
+    val choAliasCuktech by vm.choAliasCuktech.collectAsStateWithLifecycle()
     val congTac by vm.congTac.collectAsStateWithLifecycle()
     val choCongTac by vm.choCongTac.collectAsStateWithLifecycle()
     val otaStatus by vm.otaStatus.collectAsStateWithLifecycle()
@@ -533,6 +534,8 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         },
                         choCaiDat = choCaiDatCuktech,
                         onDatCaiDat = { piid, giaTri -> vm.datCaiDatCuktech(piid, giaTri, toast) },
+                        choAlias = choAliasCuktech,
+                        onDatAlias = { cong, alias -> vm.datAliasCuktech(cong, alias, toast) },
                         onBack = { current = Dest.HOME.route },
                     )
 
@@ -655,6 +658,7 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
 
                     dest == Dest.UTILITIES -> TienIchScreen(
                         onBack = { current = Dest.HOME.route },
+                        onNotice = toast,
                     )
 
                     dest == Dest.CAMERA -> CameraScreen(

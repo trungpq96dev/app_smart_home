@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyCuktechState,
@@ -12,14 +15,21 @@ import {
   cuktechTyLePhanBo,
   CuktechPiid,
   CuktechTopic,
+  dangDungAliasCong,
   gopCuktech,
   KICH_BAN_LIST,
   mucSongCua,
   nhanDbmSong,
   nhanGiaoThucCong,
+  nhanThoiLuongSac,
+  nhanTinCayCong,
+  payloadDatTenCong,
   songLaSoCu,
+  topicDatTenCong,
+  topicNhanDienCong,
   type SongBle,
 } from '../client/src/data/cuktech.js';
+import { CuktechClassifierService } from '../server/cuktechClassifier.js';
 
 const goiC1Dangsac = JSON.stringify({
   voltage: 20.1,
@@ -162,6 +172,100 @@ describe('CuktechState', () => {
     for (const kb of KICH_BAN_LIST) expect(kb.ma >= 1 && kb.ma <= 4).toBe(true);
     expect(CuktechPiid.henGio('C1')).toBe(9);
     expect(CuktechPiid.henGio('USB_A')).toBe(12);
+  });
+
+  it('doc duoc trang thai nhan dien va customAlias tu cuktech/charger/<port>/state', () => {
+    const t0 = 2_000_000;
+    const goiState = JSON.stringify({
+      port: 'C1',
+      connected: true,
+      device: 'iPhone 16 Plus của tôi',
+      autoDetected: 'iPhone Plus / Pro / Pro Max',
+      customAlias: 'iPhone 16 Plus của tôi',
+      stage: 'Sạc nhanh',
+      power: 26.45,
+      peakPower: 26.82,
+      voltage: 9.02,
+      current: 2.93,
+      protocol: 'PD',
+      confidence: 'custom_alias',
+      durationSec: 142,
+    });
+    const st = gopCuktech(createEmptyCuktechState(), topicNhanDienCong('C1'), goiState, t0);
+    expect(st.coSoThat).toBe(true);
+    expect(st.coStatus).toBe(false);
+    expect(cuktechCoMauThuan(st, t0 + 5_000)).toBe(false);
+
+    const nd = st.nhanDien.C1!;
+    expect(nd.connected).toBe(true);
+    expect(nd.device).toBe('iPhone 16 Plus của tôi');
+    expect(nd.autoDetected).toBe('iPhone Plus / Pro / Pro Max');
+    expect(dangDungAliasCong(nd)).toBe(true);
+    expect(nhanTinCayCong(nd.confidence)).toBe('Tên cố định');
+    expect(nhanThoiLuongSac(nd.durationSec)).toBe('2p 22s');
+    expect(st.cong.C1?.oat).toBeCloseTo(26.45, 2);
+
+    expect(topicDatTenCong('C1')).toBe('cuktech/charger/c1/set_profile');
+    expect(topicDatTenCong('USB_A')).toBe('cuktech/charger/a/set_profile');
+    expect(JSON.parse(payloadDatTenCong('  MacBook Air  '))).toEqual({ alias: 'MacBook Air' });
+    expect(JSON.parse(payloadDatTenCong(null))).toEqual({ clearAlias: true });
+  });
+
+  it('CuktechClassifierService phan loai, giu peak-hold, va cap nhat ngay khi nhan set_profile', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-cuktech-cls-'));
+    const profileFile = path.join(tmpDir, 'port_profiles.json');
+    const published: Array<{ topic: string; payload: Record<string, unknown>; retain: boolean }> = [];
+    let now = 1_700_000_000_000;
+
+    const svc = new CuktechClassifierService({
+      profileFile,
+      saveDebounceMs: 0,
+      now: () => now,
+      publish: (topic, payload, opts) => {
+        published.push({ topic, payload: JSON.parse(payload), retain: opts.retain });
+      },
+    });
+
+    try {
+      // Nhan goi port/c1 tu cuktech-ble-server
+      svc.observeMqttMessage(
+        'cuktech/charger/port/c1',
+        JSON.stringify({ voltage: 9.02, current: 2.93, power: 26.45, active: true, protocol: 'PD' }),
+      );
+      expect(published.at(-1)?.topic).toBe('cuktech/charger/c1/state');
+      expect(published.at(-1)?.retain).toBe(true);
+      expect(published.at(-1)?.payload.device).toBe('iPhone Plus / Pro / Pro Max');
+
+      // Dat alias qua set_profile -> publish ngay lap tuc
+      const countBefore = published.length;
+      svc.observeMqttMessage(
+        'cuktech/charger/c1/set_profile',
+        JSON.stringify({ alias: 'iPhone 16 Plus của tôi' }),
+      );
+      expect(published.length).toBe(countBefore + 1);
+      expect(published.at(-1)?.payload.device).toBe('iPhone 16 Plus của tôi');
+      expect(published.at(-1)?.payload.confidence).toBe('custom_alias');
+
+      // Xoa alias -> quay ve autoDetected ngay lap tuc
+      svc.observeMqttMessage(
+        'cuktech/charger/c1/set_profile',
+        JSON.stringify({ clearAlias: true }),
+      );
+      expect(published.at(-1)?.payload.device).toBe('iPhone Plus / Pro / Pro Max');
+      expect(published.at(-1)?.payload.customAlias).toBeNull();
+
+      // Rut cap
+      now += 10_000;
+      svc.observeMqttMessage(
+        'cuktech/charger/port/c1',
+        JSON.stringify({ voltage: 0, current: 0, power: 0, active: false, protocol: 'idle' }),
+      );
+      expect(published.at(-1)?.payload.connected).toBe(false);
+      expect(published.at(-1)?.payload.device).toBe('Trống');
+    } finally {
+      svc.flushProfilesSync();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,12 +41,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vn.smarthome.data.antigravity.AntigravityLogic
+import vn.smarthome.data.antigravity.AntigravityPersistedState
+import vn.smarthome.data.antigravity.AntigravityStore
 import vn.smarthome.data.lunar.AmLich
 import vn.smarthome.data.lunar.NgayAm
+import vn.smarthome.ui.components.AntigravityPanel
 import vn.smarthome.ui.components.IconBadge
 import vn.smarthome.ui.components.RoundIconButton
 import vn.smarthome.ui.components.SmartCard
@@ -56,6 +66,9 @@ import vn.smarthome.ui.theme.SHType
 import vn.smarthome.ui.theme.SmartHomeTheme
 import vn.smarthome.ui.theme.tint
 import java.time.LocalDate
+import kotlin.math.roundToInt
+
+private enum class TienIchTab { LICH, ANTIGRAVITY }
 
 /**
  * Man Tien ich - Lich van nien (am lich Viet Nam).
@@ -72,19 +85,63 @@ import java.time.LocalDate
 fun TienIchScreen(
     onBack: () -> Unit,
     homNay: LocalDate = LocalDate.now(),
+    onNotice: (String) -> Unit = {},
 ) {
+    var tab by rememberSaveable { mutableStateOf(TienIchTab.LICH) }
     var namXem by rememberSaveable { mutableIntStateOf(homNay.year) }
     var thangXem by rememberSaveable { mutableIntStateOf(homNay.monthValue) }
     var chonEpoch by rememberSaveable { mutableLongStateOf(homNay.toEpochDay()) }
     val ngayChon = LocalDate.ofEpochDay(chonEpoch)
+
+    val ctx = LocalContext.current
+    val agStore = remember(ctx) { AntigravityStore(ctx.applicationContext) }
+    val agPersisted by agStore.state.collectAsStateWithLifecycle(initialValue = AntigravityPersistedState())
+    val agActiveSummary = remember(agPersisted) {
+        val acc = agPersisted.accounts.firstOrNull { it.id == agPersisted.activeId }
+            ?: agPersisted.accounts.firstOrNull()
+        acc?.let { AntigravityLogic.computeSummary(it.quotaLimits, agPersisted.settings.alertThreshold) }
+    }
 
     val amHomNay = remember(homNay) { amCua(homNay) }
     val ccHomNay = remember(amHomNay) { AmLich.canChi(amHomNay) }
 
     Column(Modifier.fillMaxSize()) {
 
-        TopBar(title = "Tiện ích · Lịch vạn niên", onBack = null) {
-            StatusPill("Âm lịch Việt Nam (GMT+7)", SH.Green)
+        TopBar(
+            title = if (tab == TienIchTab.LICH) "Tiện ích · Lịch vạn niên" else "Tiện ích · Token Antigravity",
+            onBack = null,
+        ) {
+            TienIchTabChip(
+                icon = Icons.Filled.CalendarMonth,
+                label = "Lịch vạn niên",
+                selected = tab == TienIchTab.LICH,
+                accent = SH.Blue,
+                onClick = { tab = TienIchTab.LICH },
+            )
+            TienIchTabChip(
+                icon = Icons.Filled.SmartToy,
+                label = if (agActiveSummary != null) {
+                    "Token Antigravity · ${agActiveSummary.avg.roundToInt()}%"
+                } else {
+                    "Token Antigravity"
+                },
+                selected = tab == TienIchTab.ANTIGRAVITY,
+                accent = if (agActiveSummary?.isLow == true) SH.Red else SH.Cyan,
+                onClick = { tab = TienIchTab.ANTIGRAVITY },
+            )
+            if (tab == TienIchTab.LICH) {
+                StatusPill("Âm lịch Việt Nam (GMT+7)", SH.Green)
+            }
+        }
+
+        if (tab == TienIchTab.ANTIGRAVITY) {
+            AntigravityPanel(
+                store = agStore,
+                persisted = agPersisted,
+                onNotice = onNotice,
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
         }
 
         // ---- Hang 4 o so lieu cua HOM NAY (khong doi theo ngay dang chon) ----
@@ -494,6 +551,29 @@ private fun soNgayToi(tu: LocalDate, ngayAm: Int): Int {
         if (amCua(d).ngay == ngayAm) return i
     }
     return Int.MAX_VALUE
+}
+
+@Composable
+private fun TienIchTabChip(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) accent.tint(0.22f) else SH.Card2)
+            .border(Dim.BorderWidth, if (selected) accent else SH.Border, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, null, tint = if (selected) accent else SH.TextDim, modifier = Modifier.size(14.dp))
+        Text(label, style = SHType.Label, color = if (selected) SH.Text else SH.TextDim, maxLines = 1)
+    }
 }
 
 @Preview(widthDp = Dim.DesignW, heightDp = Dim.DesignH, showBackground = true)

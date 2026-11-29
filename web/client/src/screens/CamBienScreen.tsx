@@ -4,6 +4,7 @@ import {
   BatteryCharging,
   Bolt,
   Clock,
+  Edit3,
   Info,
   Power,
   Radio,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   CONG_SAC_LIST,
+  congSacMeta,
   cuktechCoMauThuan,
   cuktechCongBiTat,
   cuktechDanhSachCong,
@@ -25,12 +27,16 @@ import {
   cuktechTongOat,
   cuktechTyLePhanBo,
   CuktechPiid,
+  dangDungAliasCong,
   KICH_BAN_LIST,
   MUC_SONG_NHAN,
   mucSongCua,
   nhanDbmSong,
   nhanGiaoThucCong,
+  nhanThoiLuongSac,
+  nhanTinCayCong,
   songLaSoCu,
+  topicDatTenCong,
   type CongSacId,
   type MucSongBle,
 } from '../data/cuktech.js';
@@ -55,6 +61,17 @@ const PORT_COLORS: Record<CongSacId, string> = {
   C3: SH.Purple,
   USB_A: SH.Amber,
 };
+
+const ALIAS_SUGGESTIONS = [
+  'iPhone 16 Pro Max',
+  'iPhone 16 Plus',
+  'MacBook Pro',
+  'MacBook Air',
+  'iPad Pro',
+  'AirPods / Watch',
+  'Samsung Ultra',
+  'Xiaomi',
+];
 
 function mauMucSong(muc: MucSongBle): string {
   switch (muc) {
@@ -88,9 +105,11 @@ export function CamBienScreen() {
     rooms,
     choCongSac,
     choCaiDatCuktech,
+    choAliasCuktech,
     dangNoiLaiCuktech,
     datCongSac,
     datCaiDatCuktech,
+    datAliasCuktech,
     noiLaiCuktech,
     oThietBi,
     bamCongTac,
@@ -100,6 +119,13 @@ export function CamBienScreen() {
   } = useSmartHome();
 
   const [henGioPort, setHenGioPort] = useState<CongSacId | null>(null);
+  const [aliasPort, setAliasPort] = useState<CongSacId | null>(null);
+  const [aliasInput, setAliasInput] = useState('');
+
+  const openAliasModal = (id: CongSacId) => {
+    setAliasPort(id);
+    setAliasInput(cuktech.nhanDien[id]?.customAlias ?? '');
+  };
 
   const tongW = cuktechTongOat(cuktech);
   const soDangChay = cuktechSoCongDangChay(cuktech);
@@ -180,7 +206,7 @@ export function CamBienScreen() {
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
             {/* BangCanhBao Diagnostics */}
-            {!cuktech.xacThuc && (
+            {cuktech.coStatus && !cuktech.xacThuc && (
               <div className="flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/45 bg-[#F59E0B]/10 px-3 py-2 text-xs text-[#FDE68A]">
                 <AlertTriangle size={15} className="text-[#F59E0B] shrink-0 mt-0.5" />
                 <div>
@@ -188,7 +214,7 @@ export function CamBienScreen() {
                 </div>
               </div>
             )}
-            {matThat && (
+            {cuktech.coStatus && matThat && (
               <div className="flex items-start gap-2.5 rounded-xl border border-[#EF4444]/45 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#FECACA]">
                 <ShieldAlert size={15} className="text-[#EF4444] shrink-0 mt-0.5" />
                 <div>
@@ -258,6 +284,9 @@ export function CamBienScreen() {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {CONG_SAC_LIST.map((meta, idx) => {
                 const c = danhSachCong[idx];
+                const nd = cuktech.nhanDien[meta.id];
+                const coAlias = dangDungAliasCong(nd);
+                const dangChoAlias = Boolean(choAliasCuktech[meta.id]);
                 const biTat = cuktechCongBiTat(cuktech, meta.id);
                 const choMong = choCongSac[meta.id];
                 const pending = choMong !== undefined;
@@ -265,6 +294,14 @@ export function CamBienScreen() {
                 const dangBat = pending ? choMong : biTat === false;
                 const henPhut = cuktech.caiDat?.henGioPhut[meta.id];
                 const color = c.dangChay ? SH.Green : biTat === true ? SH.Red : PORT_COLORS[meta.id];
+
+                const tenHienThi = dangChoAlias
+                  ? 'Đang lưu tên…'
+                  : nd && (c.dangChay || nd.connected)
+                    ? nd.device
+                    : nd?.customAlias
+                      ? `Ghim: ${nd.customAlias}`
+                      : 'Chạm để đặt tên cổng';
 
                 return (
                   <div
@@ -277,7 +314,23 @@ export function CamBienScreen() {
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold text-[#E6EDF7]">{meta.nhan}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-bold text-[#E6EDF7]">{meta.nhan}</span>
+                          <button
+                            type="button"
+                            disabled={dangChoAlias || mqttStatus.state !== 'da_noi'}
+                            onClick={() => openAliasModal(meta.id)}
+                            className="inline-flex items-center justify-center rounded-full p-1 transition-colors cursor-pointer disabled:opacity-50"
+                            style={{
+                              backgroundColor: coAlias ? tint(SH.Cyan, 0.18) : '#1C2946',
+                              color: coAlias ? SH.Cyan : '#8A9BB8',
+                            }}
+                            title={`Đặt tên cố định cho cổng ${meta.nhan}`}
+                            aria-label={`Đổi tên cổng ${meta.nhan}`}
+                          >
+                            <Edit3 size={11} />
+                          </button>
+                        </div>
                         <div className="flex items-center gap-1">
                           {henPhut !== undefined && henPhut > 0 && (
                             <button
@@ -293,11 +346,51 @@ export function CamBienScreen() {
                           <StatusPill label={nhanGiaoThucCong(c)} color={color} dot={c.dangChay} />
                         </div>
                       </div>
+
+                      <button
+                        type="button"
+                        disabled={dangChoAlias || mqttStatus.state !== 'da_noi'}
+                        onClick={() => openAliasModal(meta.id)}
+                        className="w-full text-left truncate text-xs font-medium transition-colors cursor-pointer disabled:cursor-default"
+                        style={{
+                          color: dangChoAlias
+                            ? SH.Amber
+                            : coAlias
+                              ? SH.Cyan
+                              : c.dangChay || nd?.connected
+                                ? '#E6EDF7'
+                                : '#8A9BB8',
+                        }}
+                        title={tenHienThi}
+                      >
+                        {tenHienThi}
+                      </button>
+
                       <div className="font-mono-num">
                         <div className="text-xl font-bold text-[#E6EDF7]">{c.oat.toFixed(1)} W</div>
                         <div className="text-[11px] text-[#8A9BB8]">
                           {c.volt.toFixed(2)}V · {c.ampe.toFixed(2)}A
                         </div>
+                        {nd && (c.dangChay || nd.connected) && (
+                          <div className="text-[11px] text-[#8A9BB8] mt-0.5 flex flex-wrap items-center gap-1.5">
+                            {nd.stage && nd.stage !== 'Idle' && (
+                              <span
+                                className="font-sans font-semibold"
+                                style={{
+                                  color: nd.stage.toLowerCase().includes('nhanh')
+                                    ? SH.Green
+                                    : nd.stage.includes('80%') || nd.stage.toLowerCase().includes('duy trì')
+                                      ? SH.Amber
+                                      : SH.Cyan,
+                                }}
+                              >
+                                {nd.stage}
+                              </span>
+                            )}
+                            {nd.peakPower > 0 && <span>· Đỉnh {nd.peakPower.toFixed(1)}W</span>}
+                            {nd.durationSec > 0 && <span>· {nhanThoiLuongSac(nd.durationSec)}</span>}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -718,6 +811,101 @@ export function CamBienScreen() {
           </div>
         </div>
       )}
+
+      {/* Custom Alias Modal */}
+      {aliasPort && (() => {
+        const meta = congSacMeta(aliasPort);
+        const nd = cuktech.nhanDien[aliasPort];
+        const canSave = aliasInput.trim().length > 0 && mqttStatus.state === 'da_noi';
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-[#253459] bg-[#16213A] p-4 space-y-3.5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Edit3 size={17} className="text-[#06B6D4]" />
+                  <h3 className="text-sm font-bold text-[#E6EDF7]">Đặt tên cổng {meta.nhan}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAliasPort(null)}
+                  className="rounded-lg p-1 text-[#8A9BB8] hover:bg-[#253459] hover:text-white cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <p className="text-[11px] text-[#8A9BB8]">
+                Gửi lệnh MQTT lên <code className="text-[#E6EDF7]">{topicDatTenCong(aliasPort)}</code> để ưu tiên hiển thị tên cố định cho cổng {meta.nhan}.
+              </p>
+
+              {nd && (
+                <div className="rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-[11px] text-[#8A9BB8] space-y-0.5">
+                  <div>
+                    Tự động nhận diện: <b className="text-[#E6EDF7]">{nd.autoDetected}</b> ({nhanTinCayCong(nd.confidence)})
+                  </div>
+                  {nd.connected && (
+                    <div>
+                      Phiên hiện tại: <span className="text-[#E6EDF7]">{nd.stage}</span> · Đỉnh {nd.peakPower.toFixed(1)}W · {nhanThoiLuongSac(nd.durationSec)}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] text-[#8A9BB8] mb-1">Tên thiết bị cố định</label>
+                <input
+                  type="text"
+                  maxLength={64}
+                  value={aliasInput}
+                  onChange={(e) => setAliasInput(e.target.value)}
+                  placeholder="Ví dụ: iPhone 16 Plus của tôi"
+                  className="w-full rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-sm text-[#E6EDF7] outline-none focus:border-[#06B6D4]"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {ALIAS_SUGGESTIONS.map((s) => (
+                  <ChoiceChip
+                    key={s}
+                    label={s}
+                    selected={aliasInput.trim().toLowerCase() === s.toLowerCase()}
+                    color={SH.Cyan}
+                    onClick={() => setAliasInput(s)}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <FlatButton
+                  color={SH.Amber}
+                  disabled={mqttStatus.state !== 'da_noi'}
+                  onClick={() => {
+                    datAliasCuktech(aliasPort, null);
+                    setAliasPort(null);
+                  }}
+                >
+                  Dùng tự động
+                </FlatButton>
+                <div className="flex items-center gap-2">
+                  <FlatButton color={SH.TextSecondary} onClick={() => setAliasPort(null)}>
+                    Hủy
+                  </FlatButton>
+                  <FlatButton
+                    color={SH.Blue}
+                    disabled={!canSave}
+                    onClick={() => {
+                      datAliasCuktech(aliasPort, aliasInput.trim());
+                      setAliasPort(null);
+                    }}
+                  >
+                    Lưu tên
+                  </FlatButton>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
