@@ -270,10 +270,8 @@ class ShellSmokeTest {
         rule.onNodeWithText("Thiết bị bo ESP32").assertIsDisplayed()
         rule.onNodeWithText("Tài nguyên bo").assertIsDisplayed()
 
-        rule.onNodeWithText("Kịch bản").performClick()
-        rule.mainClock.advanceTimeByFrame()
-        rule.onAllNodesWithText("AquaControl").onFirst().assertIsDisplayed()
-        rule.onNodeWithText("Hệ thống Bơm & Cấp Nước Tự Động").assertIsDisplayed()
+        // Tab Kịch bản đã được gỡ bỏ khỏi màn Tự động hóa
+        assertEquals(0, rule.onAllNodesWithText("Kịch bản").fetchSemanticsNodes().size)
     }
 
     @Test

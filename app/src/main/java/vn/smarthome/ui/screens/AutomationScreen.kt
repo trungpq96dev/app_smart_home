@@ -34,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -46,9 +45,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.Refresh
@@ -214,7 +211,6 @@ fun AutomationScreen(
                 AutoTabButton("Nhật ký", selectedTab == 2) { selectedTab = 2 }
                 AutoTabButton("Mạng bo", selectedTab == 3) { selectedTab = 3 }
                 AutoTabButton("Bo ESP32", selectedTab == 4) { selectedTab = 4 }
-                AutoTabButton("Kịch bản", selectedTab == 5) { selectedTab = 5 }
             }
 
             Spacer(Modifier.width(6.dp))
@@ -339,14 +335,21 @@ fun AutomationScreen(
                     onNotice = onNotice,
                 )
 
-                else -> TabKichBan(
+                else -> TabBomNuoc(
                     bomNuoc = bomNuoc,
                     ketNoiBom = ketNoiBom,
+                    choBomNuoc = choBomNuoc,
                     cauHinhBom = cauHinhBom,
                     installed = installed,
-                    onMoTabBom = { selectedTab = 0 },
+                    onDatCheDoBon = onDatCheDoBon,
+                    onDatBomTangAp = onDatBomTangAp,
+                    onDatDenPhuBom = onDatDenPhuBom,
+                    onXoaLoiBom = onXoaLoiBom,
+                    onTatCoiBom = onTatCoiBom,
+                    onMoCauHinh = {
+                        onYeuCauPinAdmin("Cấu hình kết nối bo bơm nước") { showConfigDialog = true }
+                    },
                     onMoAquaApp = { launchAquaControl(context, onNotice) },
-                    onNotice = onNotice,
                 )
             }
         }
@@ -2253,166 +2256,6 @@ private fun TabHeThongBo(
 }
 
 // =====================================================================
-//  TAB 5: KICH BAN TU DONG HOA & LIEN KET AQUACONTROL
-// =====================================================================
-
-@Composable
-private fun TabKichBan(
-    bomNuoc: BomNuocState?,
-    ketNoiBom: TrangThaiKetNoiBom,
-    cauHinhBom: CauHinhBomNuoc,
-    installed: Boolean,
-    onMoTabBom: () -> Unit,
-    onMoAquaApp: () -> Unit,
-    onNotice: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(Dim.CardGap),
-    ) {
-        SmartCard(
-            modifier = Modifier.weight(1.02f).fillMaxHeight(),
-            borderColor = if (installed) SH.Cyan.tint(0.45f) else SH.Border,
-            padding = 14.dp,
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Filled.WaterDrop, SH.Cyan, size = 36.dp, iconSize = 20.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("AquaControl", style = SHType.PageTitle, color = SH.Text, maxLines = 1)
-                    Text("Hệ thống Bơm & Cấp Nước Tự Động", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-                }
-                StatusPill(
-                    if (installed) "Đã cài app rời" else "Tích hợp sẵn",
-                    if (installed) SH.Green else SH.Cyan,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(SH.Card2)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                AquaFeatureRow(
-                    Icons.Filled.WaterDrop, SH.Cyan,
-                    "Điều khiển bơm & Sơ đồ trực quan",
-                    "Chế độ AUTO/BẬT/TẮT, bơm tăng áp, cảm biến mức 1500L và lưu lượng thật.",
-                )
-                AquaFeatureRow(
-                    Icons.Filled.Bolt, SH.Amber,
-                    "Bảo vệ động cơ & Xoá lỗi từ xa",
-                    "Giám sát chạy khô, quá giờ, quá nhiệt 70°C, tắt còi và mở khoá ngay trong app.",
-                )
-                AquaFeatureRow(
-                    Icons.Filled.CheckCircle, SH.Green,
-                    "Đồng bộ LAN 1s & MQTT 30s",
-                    "Tự chọn LAN khi ở nhà, rơi về MQTT khi ra ngoài, hỗ trợ giọng nói Gemini.",
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onMoTabBom,
-                    modifier = Modifier.weight(1f).height(Dim.ButtonH),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SH.Blue),
-                ) {
-                    Text("Mở bảng bơm nước", style = SHType.Button, color = Color.White, maxLines = 1)
-                }
-                if (installed) {
-                    OutlinedButton(
-                        onClick = onMoAquaApp,
-                        modifier = Modifier.height(Dim.ButtonH),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = SH.Cyan, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("App gốc", style = SHType.Button, color = SH.Cyan, maxLines = 1)
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Đã tích hợp đầy đủ điều khiển bơm, bảo vệ, OLED, cảm biến/IO, WiFi bo ESP32, thông số hộp điện và nhật ký ngay trong SmartHomeApp.",
-                style = SHType.Caption,
-                color = SH.TextOff,
-                maxLines = 2,
-            )
-        }
-
-        SmartCard(Modifier.weight(0.98f).fillMaxHeight(), padding = 14.dp) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Filled.AutoAwesome, SH.Amber, size = 36.dp, iconSize = 20.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Kịch bản tự động", style = SHType.PageTitle, color = SH.Text, maxLines = 1)
-                    Text("Thiết lập tự động hóa trong nhà", style = SHType.Caption, color = SH.TextDim, maxLines = 1)
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val (pumpStatus, pumpColor) = when {
-                    !cauHinhBom.daCauHinh -> "Chưa cấu hình" to SH.TextOff
-                    bomNuoc?.coLoi == true -> "Có cảnh báo" to SH.Red
-                    bomNuoc?.bomChinhDangChay == true -> "Đang bơm" to SH.Green
-                    ketNoiBom is TrangThaiKetNoiBom.TrucTiep -> {
-                        val cheDo = bomNuoc?.cheDoBon?.nhan?.replaceFirstChar { it.uppercase() }
-                        (if (cheDo != null) "$cheDo · Online" else "Online") to SH.Cyan
-                    }
-                    else -> "Offline" to SH.Amber
-                }
-
-                AutomationScenarioCard(
-                    icon = Icons.Filled.WaterDrop,
-                    color = pumpColor,
-                    title = "Bơm nước thông minh",
-                    desc = "Tự động bơm lên bồn 1500L theo phao & cảm biến chống chạy khô",
-                    status = pumpStatus,
-                    onClick = onMoTabBom,
-                )
-
-                AutomationScenarioCard(
-                    icon = Icons.Filled.Bolt,
-                    color = SH.Amber,
-                    title = "Cảnh báo quá tải điện EVN",
-                    desc = "Cảnh báo khi công suất phụ tải toàn nhà vượt 5000W",
-                    status = "Đang chạy",
-                    onClick = { onNotice("Hệ thống giám sát điện EVN đang hoạt động tự động.") },
-                )
-
-                AutomationScenarioCard(
-                    icon = Icons.Filled.Nightlight,
-                    color = SH.Purple,
-                    title = "Chiếu sáng ban đêm",
-                    desc = "Tự động bật đèn ban công & sân khi trời tối sau 18:00",
-                    status = "Đã lên lịch",
-                    onClick = { onNotice("Kịch bản chiếu sáng đã được kích hoạt theo giờ.") },
-                )
-
-                AutomationScenarioCard(
-                    icon = Icons.Filled.MeetingRoom,
-                    color = SH.Teal,
-                    title = "Chế độ vắng nhà (Away)",
-                    desc = "Tắt toàn bộ máy lạnh, quạt và đèn khi rời khỏi nhà",
-                    status = "Sẵn sàng",
-                    onClick = { onNotice("Chế độ vắng nhà đã sẵn sàng.") },
-                )
-            }
-        }
-    }
-}
-
-// =====================================================================
 //  HOP THOAI CAU HINH KET NOI BO BOM NHANH
 // =====================================================================
 
@@ -2564,56 +2407,6 @@ private fun ONhapDialog(
         textStyle = SHType.Body,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
     )
-}
-
-@Composable
-private fun AquaFeatureRow(
-    icon: ImageVector,
-    iconColor: Color,
-    title: String,
-    desc: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = SHType.Body.copy(fontWeight = FontWeight.Medium), color = SH.Text, maxLines = 1)
-            Text(desc, style = SHType.Caption, color = SH.TextDim, maxLines = 2)
-        }
-    }
-}
-
-@Composable
-private fun AutomationScenarioCard(
-    icon: ImageVector,
-    color: Color,
-    title: String,
-    desc: String,
-    status: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(SH.Card2)
-            .border(Dim.BorderWidth, SH.Border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconBadge(icon, color, size = 32.dp, iconSize = 16.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = SHType.Body.copy(fontWeight = FontWeight.Medium), color = SH.Text, maxLines = 1)
-            Text(desc, style = SHType.Caption, color = SH.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(6.dp))
-        StatusPill(status, color)
-    }
 }
 
 /**

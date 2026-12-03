@@ -15,21 +15,17 @@ import {
   Lock,
   LockOpen,
   Monitor,
-  Moon,
   Network,
   Play,
   Power,
-  Radio,
   RefreshCw,
   Router,
   Ruler,
   Save,
   Settings,
   Shield,
-  ShieldAlert,
   SlidersHorizontal,
   Square,
-  Sun,
   Thermometer,
   Timer,
   Trash2,
@@ -50,7 +46,6 @@ import {
 } from '../components/BomNuocUi.js';
 import {
   ChoiceChip,
-  DemoBadge,
   Dot,
   EmptyState,
   FlatButton,
@@ -113,7 +108,7 @@ import {
 import { useSmartHome } from '../store/SmartHomeContext.js';
 import { SH, tint } from '../theme/colors.js';
 
-type AutoTab = 'pump' | 'protection' | 'log' | 'network' | 'system' | 'scenarios';
+type AutoTab = 'pump' | 'protection' | 'log' | 'network' | 'system';
 
 function fmtLogTime(ms: number): string {
   const d = new Date(ms);
@@ -187,7 +182,6 @@ export function AutomationScreen() {
           <ChoiceChip label="Nhật ký" selected={tab === 'log'} color={SH.Blue} onClick={() => setTab('log')} />
           <ChoiceChip label="Mạng bo" selected={tab === 'network'} color={SH.Green} onClick={() => setTab('network')} />
           <ChoiceChip label="Bo ESP32" selected={tab === 'system'} color={SH.Purple} onClick={() => setTab('system')} />
-          <ChoiceChip label="Kịch bản" selected={tab === 'scenarios'} color={SH.Teal} onClick={() => setTab('scenarios')} />
         </div>
 
         <div className="flex items-center gap-2">
@@ -328,19 +322,6 @@ export function AutomationScreen() {
           sys={thongTinBoBom}
           config={config.bomNuoc}
           onOpenConfig={() => requireAdminPin('Cấu hình kết nối bo bơm nước', () => setConfigModalOpen(true))}
-        />
-      )}
-
-      {tab === 'scenarios' && (
-        <TabKichBan
-          daCauHinh={daCauHinh}
-          bomNuoc={bomNuoc}
-          ketNoiDirect={ketNoiDirect}
-          hasAquaUrl={hasAquaUrl}
-          aquaUrl={config.aquaControlUrl}
-          onOpenPumpTab={() => setTab('pump')}
-          onOpenAquaWeb={openAquaControl}
-          onShowToast={showToast}
         />
       )}
 
@@ -2120,193 +2101,6 @@ function TabHeThongBo({
           )}
         </SmartCard>
       </div>
-    </div>
-  );
-}
-
-// =====================================================================
-//  TAB 5: KICH BAN TU DONG HOA & LIEN KET AQUACONTROL
-// =====================================================================
-
-function TabKichBan({
-  daCauHinh,
-  bomNuoc,
-  ketNoiDirect,
-  hasAquaUrl,
-  aquaUrl,
-  onOpenPumpTab,
-  onOpenAquaWeb,
-  onShowToast,
-}: {
-  daCauHinh: boolean;
-  bomNuoc: BomNuocState | null;
-  ketNoiDirect: boolean;
-  hasAquaUrl: boolean;
-  aquaUrl: string;
-  onOpenPumpTab: () => void;
-  onOpenAquaWeb: () => void;
-  onShowToast: (msg: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
-}) {
-  const modeRaw = nhanCheDoBon(bomNuoc?.tankMode);
-  const modeCap = modeRaw ? modeRaw.charAt(0).toUpperCase() + modeRaw.slice(1) : modeRaw;
-  const pumpBadge = !daCauHinh
-    ? { label: 'Chưa cấu hình', color: SH.TextOff }
-    : bomNuoc && coLoiBom(bomNuoc)
-      ? { label: 'Có cảnh báo', color: SH.Red }
-      : bomNuoc && bomChinhDangChay(bomNuoc)
-        ? { label: 'Đang bơm', color: SH.Green }
-        : ketNoiDirect
-          ? { label: `${modeCap} · Online`, color: SH.Cyan }
-          : { label: 'Offline', color: SH.Amber };
-
-  return (
-    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
-      <SmartCard className="lg:col-span-5 flex flex-col justify-between gap-3 p-4">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <IconBadge color={SH.Cyan} size={40}>
-                <Droplets size={20} />
-              </IconBadge>
-              <div>
-                <h2 className="text-sm font-bold text-[#F1F5F9]">AquaControl</h2>
-                <p className="text-[11px] text-[#94A3B8]">Hệ thống Bơm & Cấp Nước Tự Động</p>
-              </div>
-            </div>
-            <StatusPill label="Tích hợp sẵn" color={SH.Cyan} />
-          </div>
-
-          <div className="rounded-xl border border-[#253459] bg-[#0E1627] p-3 space-y-2.5 text-xs">
-            <div className="flex items-start gap-2.5">
-              <Droplets size={16} className="text-[#22D3EE] shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-[#F1F5F9]">Điều khiển bơm & Sơ đồ trực quan</div>
-                <div className="text-[11px] text-[#94A3B8]">
-                  Chế độ AUTO/BẬT/TẮT, bơm tăng áp, cảm biến mức 1500L và lưu lượng thật.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-2.5">
-              <Zap size={16} className="text-[#FBBF24] shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-[#F1F5F9]">Bảo vệ động cơ & Xoá lỗi từ xa</div>
-                <div className="text-[11px] text-[#94A3B8]">
-                  Giám sát chạy khô, quá giờ, quá nhiệt 70°C, tắt còi và mở khoá ngay trên web.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-2.5">
-              <CheckCircle2 size={16} className="text-[#22C55E] shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-[#F1F5F9]">Đồng bộ LAN 1s & MQTT 30s</div>
-                <div className="text-[11px] text-[#94A3B8]">
-                  Gateway tự chọn LAN khi gọi được bo, tự chuyển sang EMQX MQTT và hỗ trợ giọng nói Gemini.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {hasAquaUrl && (
-            <div className="rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-[11px]">
-              <span className="text-[#94A3B8]">URL AquaControl Web ngoài: </span>
-              <span className="font-mono-num text-[#E6EDF7] break-all">{aquaUrl}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <FlatButton color={SH.Blue} variant="solid" onClick={onOpenPumpTab}>
-            <Droplets size={14} />
-            <span>Mở bảng bơm nước</span>
-          </FlatButton>
-          {hasAquaUrl && (
-            <FlatButton color={SH.Cyan} variant="outline" onClick={onOpenAquaWeb}>
-              <ExternalLink size={14} />
-              <span>Mở Web gốc</span>
-            </FlatButton>
-          )}
-        </div>
-      </SmartCard>
-
-      <SmartCard className="lg:col-span-7 flex flex-col gap-3 p-4 min-h-0">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-[#F1F5F9]">Kịch bản tự động hóa</h2>
-            <p className="text-xs text-[#94A3B8]">
-              Theo dõi trạng thái bơm thật cùng các quy tắc ngữ cảnh phòng
-            </p>
-          </div>
-          <DemoBadge label="MỘT PHẦN MẪU" />
-        </div>
-
-        <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto">
-          <div
-            onClick={onOpenPumpTab}
-            className="sm:col-span-2 rounded-xl border border-[#253459] bg-[#0E1627] p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#1A2744] transition-colors"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <IconBadge color={pumpBadge.color} size={34}>
-                <Droplets size={17} />
-              </IconBadge>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#F1F5F9]">Bơm nước thông minh (Thật)</div>
-                <p className="text-[11px] text-[#94A3B8] truncate">
-                  Tự động bơm lên bồn 1500L theo phao & cảm biến chống chạy khô
-                </p>
-              </div>
-            </div>
-            <StatusPill label={pumpBadge.label} color={pumpBadge.color} />
-          </div>
-
-          {[
-            {
-              title: 'Đi ngủ 23:00',
-              desc: 'Tắt đèn phòng khách, bật quạt nhẹ, đặt điều hòa 27°C',
-              color: SH.Purple,
-              icon: <Moon size={17} />,
-            },
-            {
-              title: 'Chào buổi sáng',
-              desc: 'Mở rèm phòng khách 100%, tắt chế độ hồng ngoại hành lang',
-              color: SH.Amber,
-              icon: <Sun size={17} />,
-            },
-            {
-              title: 'An toàn rò rỉ Gas',
-              desc: 'Tự bật máy hút mùi bếp mức 3 và hú cảnh báo toàn nhà',
-              color: SH.Red,
-              icon: <ShieldAlert size={17} />,
-            },
-            {
-              title: 'Cảm biến PIR hành lang',
-              desc: 'Tự bật đèn đầu hè & sân quanh vào ban đêm (18:00 - 05:30)',
-              color: SH.Cyan,
-              icon: <Radio size={17} />,
-            },
-          ].map((sc) => (
-            <button
-              key={sc.title}
-              type="button"
-              onClick={() =>
-                onShowToast(
-                  `Kịch bản mẫu "${sc.title}" — tùy chỉnh trực tiếp trong từng phòng chi tiết.`,
-                  'info',
-                )
-              }
-              className="rounded-xl border border-[#253459] bg-[#0E1627] p-3 space-y-2 text-left hover:bg-[#1A2744] hover:border-[#3B4F7D] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <IconBadge color={sc.color} size={32}>
-                  {sc.icon}
-                </IconBadge>
-                <StatusPill label="Đang bật" color={SH.Green} />
-              </div>
-              <div className="text-xs font-bold text-[#E6EDF7]">{sc.title}</div>
-              <p className="text-[11px] text-[#8A9BB8] leading-relaxed">{sc.desc}</p>
-            </button>
-          ))}
-        </div>
-      </SmartCard>
     </div>
   );
 }
