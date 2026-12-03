@@ -168,6 +168,8 @@ export function SettingsScreen() {
   const [bomBrokerUser, setBomBrokerUser] = useState(config.bomNuoc.brokerUser);
   const [bomBrokerPass, setBomBrokerPass] = useState('');
   const [bomClearPass, setBomClearPass] = useState(false);
+  const [bomOtaPass, setBomOtaPass] = useState('');
+  const [bomClearOtaPass, setBomClearOtaPass] = useState(false);
   const [savingBom, setSavingBom] = useState(false);
 
   // Voice local form
@@ -599,6 +601,21 @@ export function SettingsScreen() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-[#8A9BB8] mb-1">Mật khẩu cập nhật của bo (đổi WiFi / OTA)</label>
+                <input
+                  type="password"
+                  value={bomOtaPass}
+                  onChange={(e) => setBomOtaPass(e.target.value)}
+                  placeholder={
+                    config.bomNuoc.coOtaPassword
+                      ? 'Đã lưu — để trống giữ nguyên'
+                      : 'Tuỳ chọn — dùng khi lưu/quên WiFi trên bo'
+                  }
+                  className={inputCls}
+                />
+              </div>
+
               <div className="flex flex-wrap gap-4 text-[#8A9BB8]">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="checkbox" checked={bomBrokerTls} onChange={(e) => setBomBrokerTls(e.target.checked)} />
@@ -607,7 +624,13 @@ export function SettingsScreen() {
                 {config.bomNuoc.coMatKhau && (
                   <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#FCA5A5]">
                     <input type="checkbox" checked={bomClearPass} onChange={(e) => setBomClearPass(e.target.checked)} />
-                    <span>Xóa mật khẩu cũ</span>
+                    <span>Xóa mật khẩu MQTT</span>
+                  </label>
+                )}
+                {config.bomNuoc.coOtaPassword && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#FCA5A5]">
+                    <input type="checkbox" checked={bomClearOtaPass} onChange={(e) => setBomClearOtaPass(e.target.checked)} />
+                    <span>Xóa mật khẩu OTA</span>
                   </label>
                 )}
               </div>
@@ -629,9 +652,13 @@ export function SettingsScreen() {
                     brokerUser: bomBrokerUser,
                     brokerPass: bomBrokerPass || undefined,
                     xoaMatKhau: bomClearPass,
+                    otaPassword: bomOtaPass || undefined,
+                    xoaOtaPassword: bomClearOtaPass,
                   });
                   setBomBrokerPass('');
                   setBomClearPass(false);
+                  setBomOtaPass('');
+                  setBomClearOtaPass(false);
                   setSavingBom(false);
                 })
               }
@@ -707,7 +734,7 @@ export function SettingsScreen() {
               </div>
               <div>
                 <span className="font-semibold text-[#E6EDF7]">Topic cố định: </span>
-                <code className="text-[#E6EDF7]">bomnuoc/state</code>, <code className="text-[#E6EDF7]">bomnuoc/status</code>, <code className="text-[#E6EDF7]">bomnuoc/usage</code> và <code className="text-[#E6EDF7]">bomnuoc/cmd</code>.
+                <code className="text-[#E6EDF7]">bomnuoc/state</code>, <code className="text-[#E6EDF7]">bomnuoc/status</code>, <code className="text-[#E6EDF7]">bomnuoc/usage</code>, <code className="text-[#E6EDF7]">bomnuoc/sys</code> và <code className="text-[#E6EDF7]">bomnuoc/cmd</code>.
               </div>
             </div>
           </SmartCard>

@@ -41,6 +41,9 @@ class MqttBomNuoc(
     private val _state = MutableStateFlow<BomNuocState?>(null)
     val state: StateFlow<BomNuocState?> = _state.asStateFlow()
 
+    private val _sys = MutableStateFlow<ThongTinBoBom?>(null)
+    val sys: StateFlow<ThongTinBoBom?> = _sys.asStateFlow()
+
     private val _usage = MutableStateFlow<List<LuongNuocThang>?>(null)
     val usage: StateFlow<List<LuongNuocThang>?> = _usage.asStateFlow()
 
@@ -124,8 +127,8 @@ class MqttBomNuoc(
                 connectedAt = System.currentTimeMillis()
                 runCatching {
                     c.subscribe(
-                        arrayOf(BomNuocTopic.STATE, BomNuocTopic.STATUS, BomNuocTopic.USAGE),
-                        intArrayOf(1, 1, 1),
+                        arrayOf(BomNuocTopic.STATE, BomNuocTopic.STATUS, BomNuocTopic.USAGE, BomNuocTopic.SYS),
+                        intArrayOf(1, 1, 1, 1),
                     )
                 }
             }
@@ -164,6 +167,10 @@ class MqttBomNuoc(
 
             BomNuocTopic.USAGE -> {
                 LuongNuocThang.tuJsonArray(payload)?.let { _usage.value = it }
+            }
+
+            BomNuocTopic.SYS -> {
+                ThongTinBoBom.tuJson(payload)?.let { _sys.value = it }
             }
         }
     }

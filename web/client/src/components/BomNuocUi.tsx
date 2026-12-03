@@ -493,6 +493,9 @@ export function HopThoaiCauHinhBom({
   const [brokerPass, setBrokerPass] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [xoaMatKhau, setXoaMatKhau] = useState(false);
+  const [otaPassword, setOtaPassword] = useState('');
+  const [showOta, setShowOta] = useState(false);
+  const [xoaOtaPassword, setXoaOtaPassword] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -506,6 +509,9 @@ export function HopThoaiCauHinhBom({
     setBrokerPass('');
     setShowPass(false);
     setXoaMatKhau(false);
+    setOtaPassword('');
+    setShowOta(false);
+    setXoaOtaPassword(false);
   }, [open, config]);
 
   if (!open) return null;
@@ -610,6 +616,27 @@ export function HopThoaiCauHinhBom({
             </div>
           </div>
 
+          <div>
+            <label className="block text-[#94A3B8] mb-1">Mật khẩu cập nhật của bo (đổi WiFi / OTA)</label>
+            <div className="flex gap-1.5">
+              <input
+                type={showOta ? 'text' : 'password'}
+                value={otaPassword}
+                onChange={(e) => setOtaPassword(e.target.value)}
+                placeholder={config.coOtaPassword ? 'Đã lưu — để trống giữ nguyên' : 'Tuỳ chọn — dùng khi lưu/quên WiFi trên bo'}
+                className={inputCls}
+              />
+              <button
+                type="button"
+                onClick={() => setShowOta((v) => !v)}
+                title={showOta ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="rounded-xl border border-[#253459] bg-[#0E1627] px-2.5 text-[#94A3B8] hover:text-white cursor-pointer shrink-0"
+              >
+                {showOta ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-4 text-[#94A3B8]">
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={brokerTls} onChange={(e) => setBrokerTls(e.target.checked)} />
@@ -618,7 +645,13 @@ export function HopThoaiCauHinhBom({
             {config.coMatKhau && (
               <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#FCA5A5]">
                 <input type="checkbox" checked={xoaMatKhau} onChange={(e) => setXoaMatKhau(e.target.checked)} />
-                <span>Xóa mật khẩu cũ</span>
+                <span>Xóa mật khẩu MQTT</span>
+              </label>
+            )}
+            {config.coOtaPassword && (
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#FCA5A5]">
+                <input type="checkbox" checked={xoaOtaPassword} onChange={(e) => setXoaOtaPassword(e.target.checked)} />
+                <span>Xóa mật khẩu OTA</span>
               </label>
             )}
           </div>
@@ -643,6 +676,8 @@ export function HopThoaiCauHinhBom({
                 brokerUser,
                 brokerPass: brokerPass || undefined,
                 xoaMatKhau,
+                otaPassword: otaPassword || undefined,
+                xoaOtaPassword,
               });
               setSaving(false);
               if (ok) onClose();

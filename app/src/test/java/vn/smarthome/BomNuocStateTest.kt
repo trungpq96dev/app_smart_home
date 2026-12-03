@@ -18,11 +18,14 @@ import org.robolectric.annotation.Config
 import vn.smarthome.data.bomnuoc.BomNuocState
 import vn.smarthome.data.bomnuoc.CheDoBon
 import vn.smarthome.data.bomnuoc.KenhBomNuoc
+import vn.smarthome.data.bomnuoc.KetQuaOkBo
+import vn.smarthome.data.bomnuoc.KetQuaQuetWifi
 import vn.smarthome.data.bomnuoc.LoiBomNuoc
 import vn.smarthome.data.bomnuoc.LuongNuocThang
 import vn.smarthome.data.bomnuoc.NhatKyBomNuoc
 import vn.smarthome.data.bomnuoc.NhomNhatKy
 import vn.smarthome.data.bomnuoc.QuanLyBomNuoc
+import vn.smarthome.data.bomnuoc.ThongTinBoBom
 import vn.smarthome.data.bomnuoc.TrangThaiKetNoiBom
 import vn.smarthome.data.bomnuoc.coTheDieuKhienBom
 import java.io.File
@@ -212,5 +215,49 @@ class BomNuocStateTest {
             assertFalse(link.trucTuyen)
             assertFalse(coTheDieuKhienBom(st, link))
         }
+    }
+
+    @Test
+    fun parse_oled_sysinfo_hopdien_va_quet_wifi() {
+        val stRaw = """{"oledAuto": 1, "oledPage": 4, "oledSleep": 120}"""
+        val st = BomNuocState.tuJson(stRaw)!!
+        assertTrue(st.coOled)
+        assertTrue(st.oledTuChuyenTrang)
+        assertEquals(4L, st.oledPage)
+        assertEquals(120L, st.oledSleep)
+
+        assertNull(QuanLyBomNuoc.kiemTraOled(5, 0))
+        assertNotNull(QuanLyBomNuoc.kiemTraOled(0, 0))
+        assertNotNull(QuanLyBomNuoc.kiemTraOled(5, 4000))
+        assertNull(QuanLyBomNuoc.kiemTraCityPulses(450.0))
+        assertNotNull(QuanLyBomNuoc.kiemTraCityPulses(2.0))
+
+        val sysRaw = """
+            {
+              "cpu": 18.5, "vong": 4200, "chamMs": 12.3, "mhz": 240, "chip": "ESP32-D0WDQ6",
+              "heapTong": 327680, "heapTrong": 184320, "heapMin": 140000,
+              "app": 1126400, "appMax": 1966080, "nvsDung": 42, "nvsTong": 630, "up": 7200,
+              "hop": {"aht": 1, "bmp": 118, "t": 56.0, "h": 85.0, "p": 1009.4, "nong": 55.0, "am": 80.0}
+            }
+        """.trimIndent()
+        val sys = ThongTinBoBom.tuJson(sysRaw)!!
+        assertEquals("ESP32-D0WDQ6", sys.chip)
+        assertEquals(240, sys.mhz)
+        assertEquals(143360L, sys.ramDangDungByte)
+        assertNotNull(sys.hop)
+        assertTrue(sys.hop!!.coAht)
+        assertTrue(sys.hop!!.coBmp)
+        assertTrue(sys.hop!!.quaNong)
+        assertTrue(sys.hop!!.quaAm)
+
+        val scanRaw = """{"status":"done","nets":[{"s":"Nha_2.4G","r":-52},{"s":"HangXom","r":-79}]}"""
+        val scan = KetQuaQuetWifi.tuJson(scanRaw)!!
+        assertTrue(scan.hoanTat)
+        assertEquals(2, scan.nets.size)
+        assertEquals("Nha_2.4G", scan.nets[0].ssid)
+        assertEquals(-52, scan.nets[0].rssi)
+
+        val okRes = KetQuaOkBo.tuJson("""{"ok":1,"msg":"saved"}""")!!
+        assertTrue(okRes.thanhCong)
     }
 }

@@ -80,8 +80,58 @@ export interface BomNuocState {
   useM: string | null;
   useT: number | null;
 
+  oledAuto: number | null;
+  oledSleep: number | null;
+  oledPage: number | null;
+
   temps: CamBienNhiet[] | null;
   io: ChanIo[] | null;
+}
+
+export interface CamBienHopDien {
+  aht: number | null;
+  bmp: number | null;
+  t: number | null;
+  h: number | null;
+  p: number | null;
+  tb: number | null;
+  nong: number | null;
+  am: number | null;
+}
+
+export interface ThongTinBoBom {
+  cpu: number | null;
+  vong: number | null;
+  chamMs: number | null;
+  mhz: number | null;
+  chip: string | null;
+  heapTong: number | null;
+  heapTrong: number | null;
+  heapMin: number | null;
+  heapKhoi: number | null;
+  flash: number | null;
+  app: number | null;
+  appMax: number | null;
+  nvsDung: number | null;
+  nvsTong: number | null;
+  up: number | null;
+  hop: CamBienHopDien | null;
+}
+
+export interface MangWifiQuet {
+  ssid: string;
+  rssi: number;
+}
+
+export interface KetQuaQuetWifi {
+  status: string;
+  msg: string;
+  nets: MangWifiQuet[];
+}
+
+export interface KetQuaOkBo {
+  ok: number;
+  msg: string;
 }
 
 export type KenhBomNuoc = 'LAN' | 'MQTT' | 'KHONG';
@@ -117,6 +167,9 @@ export type BomNuocCmd =
   | { kind: 'coiTat' }
   | { kind: 'coiThu' }
   | { kind: 'protection'; dryCheck: number; minRest: number; maxRun: number; pulses: number; minFlow: number }
+  | { kind: 'oled'; auto: boolean; pageSec: number; sleepSec: number }
+  | { kind: 'cityPulses'; pulses: number }
+  | { kind: 'cityUsageClear' }
   | { kind: 'lvlSetEmpty' }
   | { kind: 'lvlSetFull' }
   | { kind: 'calReset' }
@@ -244,8 +297,89 @@ export function parseBomNuocState(raw: string): BomNuocState | null {
       calLT: optNum(parsed, 'calLT'),
       useM: optStr(parsed, 'useM'),
       useT: optNum(parsed, 'useT'),
+      oledAuto: optInt(parsed, 'oledAuto'),
+      oledSleep: optInt(parsed, 'oledSleep'),
+      oledPage: optInt(parsed, 'oledPage'),
       temps,
       io,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseThongTinBoBom(raw: string): ThongTinBoBom | null {
+  try {
+    const parsed: unknown = JSON.parse(raw.trim());
+    if (!isRecord(parsed)) return null;
+    const hopRaw = parsed.hop;
+    const hop: CamBienHopDien | null = isRecord(hopRaw)
+      ? {
+          aht: optInt(hopRaw, 'aht'),
+          bmp: optInt(hopRaw, 'bmp'),
+          t: optNum(hopRaw, 't'),
+          h: optNum(hopRaw, 'h'),
+          p: optNum(hopRaw, 'p'),
+          tb: optNum(hopRaw, 'tb'),
+          nong: optNum(hopRaw, 'nong'),
+          am: optNum(hopRaw, 'am'),
+        }
+      : null;
+
+    return {
+      cpu: optNum(parsed, 'cpu'),
+      vong: optInt(parsed, 'vong'),
+      chamMs: optNum(parsed, 'chamMs'),
+      mhz: optInt(parsed, 'mhz'),
+      chip: optStr(parsed, 'chip'),
+      heapTong: optInt(parsed, 'heapTong'),
+      heapTrong: optInt(parsed, 'heapTrong'),
+      heapMin: optInt(parsed, 'heapMin'),
+      heapKhoi: optInt(parsed, 'heapKhoi'),
+      flash: optInt(parsed, 'flash'),
+      app: optInt(parsed, 'app'),
+      appMax: optInt(parsed, 'appMax'),
+      nvsDung: optInt(parsed, 'nvsDung'),
+      nvsTong: optInt(parsed, 'nvsTong'),
+      up: optInt(parsed, 'up'),
+      hop,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseKetQuaQuetWifi(raw: string): KetQuaQuetWifi | null {
+  try {
+    const parsed: unknown = JSON.parse(raw.trim());
+    if (!isRecord(parsed)) return null;
+    const netsRaw = parsed.nets;
+    const nets: MangWifiQuet[] = Array.isArray(netsRaw)
+      ? netsRaw
+          .filter(isRecord)
+          .map((item) => ({
+            ssid: optStr(item, 's') ?? '',
+            rssi: optInt(item, 'r') ?? 0,
+          }))
+          .filter((n) => n.ssid.length > 0)
+      : [];
+    return {
+      status: optStr(parsed, 'status') ?? '',
+      msg: optStr(parsed, 'msg') ?? '',
+      nets,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseKetQuaOkBo(raw: string): KetQuaOkBo | null {
+  try {
+    const parsed: unknown = JSON.parse(raw.trim());
+    if (!isRecord(parsed)) return null;
+    return {
+      ok: optInt(parsed, 'ok') ?? 0,
+      msg: optStr(parsed, 'msg') ?? '',
     };
   } catch {
     return null;
@@ -458,6 +592,26 @@ export function dinhDangQueryBaoVe(p: ThamSoBaoVeDaLamTron): string {
 
 export function ganBang(a: number | null | undefined, b: number, saiSo: number): boolean {
   return a !== null && a !== undefined && Math.abs(a - b) < saiSo;
+}
+
+export function kiemTraOled(
+  pageSec: number | null | undefined,
+  sleepSec: number | null | undefined,
+): string | null {
+  if (pageSec === null || pageSec === undefined || !Number.isInteger(pageSec) || pageSec < 1 || pageSec > 60) {
+    return 'Thời gian mỗi trang phải từ 1 đến 60 giây';
+  }
+  if (sleepSec === null || sleepSec === undefined || !Number.isInteger(sleepSec) || sleepSec < 0 || sleepSec > 3600) {
+    return 'Thời gian tắt màn phải từ 0 đến 3600 giây';
+  }
+  return null;
+}
+
+export function kiemTraCityPulses(pulses: number | null | undefined): string | null {
+  if (pulses === null || pulses === undefined || !Number.isFinite(pulses) || pulses < 5.0 || pulses > 10000.0) {
+    return 'Hiệu chuẩn cảm biến nước máy phải từ 5 đến 10000 xung/lít';
+  }
+  return null;
 }
 
 export function nhanKetNoiBom(link: TrangThaiKetNoiBom, kenh: KenhBomNuoc): string {

@@ -27,12 +27,15 @@ import { TelegramAlertService } from './telegramAlerts.js';
 import { TunnelWatcher } from './tunnelWatcher.js';
 import { WebAccessAuthService } from './webAccessAuth.js';
 
-const APP_VERSION = '0.9.13-web';
+const APP_VERSION = '0.9.14-web';
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 
 const ADMIN_PROTECTED_PUMP_KINDS = new Set([
   'protection',
+  'oled',
+  'cityPulses',
+  'cityUsageClear',
   'lvlSetEmpty',
   'lvlSetFull',
   'calReset',
@@ -283,6 +286,25 @@ app.post('/api/bomnuoc/cmd', async (req, res, next) => {
 app.delete('/api/bomnuoc/log', adminAuth.requireAdmin, (_req, res) => {
   bomNuocBridge.clearLog();
   res.json({ ok: true });
+});
+
+app.post('/api/bomnuoc/wifi/scan', async (_req, res) => {
+  const result = await bomNuocBridge.scanWifi();
+  res.json(result);
+});
+
+app.post('/api/bomnuoc/wifi/save', adminAuth.requireAdmin, async (req, res) => {
+  const ssid = typeof req.body?.ssid === 'string' ? req.body.ssid : '';
+  const pass = typeof req.body?.pass === 'string' ? req.body.pass : '';
+  const otaPassword = typeof req.body?.otaPassword === 'string' ? req.body.otaPassword : undefined;
+  const result = await bomNuocBridge.saveWifi(ssid, pass, otaPassword);
+  res.json(result);
+});
+
+app.post('/api/bomnuoc/wifi/forget', adminAuth.requireAdmin, async (req, res) => {
+  const otaPassword = typeof req.body?.otaPassword === 'string' ? req.body.otaPassword : undefined;
+  const result = await bomNuocBridge.forgetWifi(otaPassword);
+  res.json(result);
 });
 
 app.get('/api/go2rtc/streams', async (_req, res) => {

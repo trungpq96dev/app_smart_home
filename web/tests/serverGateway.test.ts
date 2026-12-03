@@ -77,21 +77,28 @@ describe('ConfigStore password handling', () => {
       brokerTls: true,
       brokerUser: 'pump-user',
       brokerPass: 's3cr3t-pump',
+      otaPassword: 'ota-password-999',
     });
 
     const pub = store.getPublicConfig();
     expect(pub.bomNuoc.espHost).toBe('192.168.0.120');
     expect(pub.bomNuoc.brokerHost).toBe('broker.example.test');
     expect(pub.bomNuoc.coMatKhau).toBe(true);
+    expect(pub.bomNuoc.coOtaPassword).toBe(true);
     expect(JSON.stringify(pub)).not.toContain('s3cr3t-pump');
+    expect(JSON.stringify(pub)).not.toContain('ota-password-999');
 
-    store.updateBomNuoc({ uuTienLan: false, brokerPass: '' });
+    store.updateBomNuoc({ uuTienLan: false, brokerPass: '', otaPassword: '' });
     expect(store.getConfig().bomNuoc.brokerPass).toBe('s3cr3t-pump');
+    expect(store.getConfig().bomNuoc.otaPassword).toBe('ota-password-999');
     expect(store.getPublicConfig().bomNuoc.coMatKhau).toBe(true);
+    expect(store.getPublicConfig().bomNuoc.coOtaPassword).toBe(true);
 
-    store.updateBomNuoc({ xoaMatKhau: true });
+    store.updateBomNuoc({ xoaMatKhau: true, xoaOtaPassword: true });
     expect(store.getConfig().bomNuoc.brokerPass).toBe('');
+    expect(store.getConfig().bomNuoc.otaPassword).toBe('');
     expect(store.getPublicConfig().bomNuoc.coMatKhau).toBe(false);
+    expect(store.getPublicConfig().bomNuoc.coOtaPassword).toBe(false);
   });
 });
 

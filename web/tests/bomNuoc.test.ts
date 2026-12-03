@@ -15,13 +15,18 @@ import {
   coiDangKeu,
   dinhDangQueryBaoVe,
   kiemTraBaoVe,
+  kiemTraCityPulses,
+  kiemTraOled,
   lamTronBaoVe,
   mucNuocLit,
   mucNuocPhanTram,
   NhatKyBomNuocStore,
   nhietDoNuoc,
   parseBomNuocState,
+  parseKetQuaOkBo,
+  parseKetQuaQuetWifi,
   parseLuongNuocThang,
+  parseThongTinBoBom,
   phanTichLoiBomNuoc,
   wifiRssi,
 } from '../server/bomNuocModel.js';
@@ -229,8 +234,13 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
       calLT: 0,
       useM: '2026-11',
       useT: 500,
+      oledAuto: 1,
+      oledPage: 5,
+      oledSleep: 60,
     };
     const seenCmds: string[] = [];
+    let scanCalls = 0;
+    let savedWifiQuery = '';
 
     const mockEsp = http.createServer((req, res) => {
       const u = new URL(req.url || '/', 'http://127.0.0.1');
@@ -239,9 +249,45 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
         res.end(JSON.stringify(espState));
         return;
       }
+      if (u.pathname === '/api/sys') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            cpu: 14.2,
+            vong: 5100,
+            chamMs: 8.4,
+            mhz: 240,
+            chip: 'ESP32',
+            heapTong: 327680,
+            heapTrong: 196608,
+            heapMin: 150000,
+            app: 1048576,
+            appMax: 1966080,
+            up: 100,
+            hop: { aht: 1, bmp: 118, t: 35.5, h: 62.0, p: 1011.2, nong: 55.0, am: 80.0 },
+          }),
+        );
+        return;
+      }
       if (u.pathname === '/api/usage') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify([{ m: '2026-11', t: 500 }]));
+        return;
+      }
+      if (u.pathname === '/api/scan') {
+        scanCalls++;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (scanCalls === 1) {
+          res.end(JSON.stringify({ status: 'scanning', nets: [] }));
+        } else {
+          res.end(JSON.stringify({ status: 'done', nets: [{ s: 'Nha_2.4G', r: -54 }] }));
+        }
+        return;
+      }
+      if (u.pathname === '/api/wifi') {
+        savedWifiQuery = u.search;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: 1, msg: 'ok' }));
         return;
       }
       if (u.pathname === '/api/cmd') {
@@ -254,6 +300,17 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
         if (booster === 'on') {
           // Gia lap bo dang khoa bao ve: nhan bstMode=on nhung boostOn=0 va bstLock=1
           espState = { ...espState, bstMode: 'on', boostOn: 0, bstLock: 1 };
+        }
+        const oledAuto = u.searchParams.get('oledAuto');
+        const oledPage = u.searchParams.get('oledPage');
+        const oledSleep = u.searchParams.get('oledSleep');
+        if (oledAuto !== null && oledPage !== null && oledSleep !== null) {
+          espState = {
+            ...espState,
+            oledAuto: Number(oledAuto),
+            oledPage: Number(oledPage),
+            oledSleep: Number(oledSleep),
+          };
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(espState));
@@ -275,14 +332,17 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
         brokerTls: true,
         brokerUser: '',
         brokerPass: '',
+        otaPassword: 'ota-secret',
       },
       {
         logPath: path.join(dir, 'log.json'),
         pollFastMs: 80,
         pollSlowMs: 200,
+        pollSysMs: 120,
         pollUsageMs: 5000,
         lanProbeMs: 5000,
         cmdTimeoutMs: 1500,
+        scanPollDelayMs: 15,
       },
     );
 
@@ -338,6 +398,30 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
       });
       expect(rBad.ok).toBe(false);
       expect(rBad.status).toBe('khong_hop_le');
+
+      // Gui lenh cai dat OLED -> xac nhan ngay
+      const rOled = await bridge.executeCommand({ kind: 'oled', auto: false, pageSec: 7, sleepSec: 0 });
+      expect(rOled.ok).toBe(true);
+      expect(seenCmds).toContain('?oledAuto=0&oledPage=7&oledSleep=0');
+
+      // Quet WiFi bo ESP32 (poll scanning -> done) va luu WiFi dung otaPassword da luu
+      const scanRes = await bridge.scanWifi();
+      expect(scanRes.ok).toBe(true);
+      expect(scanRes.nets).toEqual([{ ssid: 'Nha_2.4G', rssi: -54 }]);
+
+      const saveWifiRes = await bridge.saveWifi('Nha_2.4G', 'wifi1234');
+      expect(saveWifiRes.ok).toBe(true);
+      expect(savedWifiQuery).toContain('ssid=Nha_2.4G');
+      expect(savedWifiQuery).toContain('pw=ota-secret');
+
+      // Kiem tra validation helpers va parsers moi
+      expect(kiemTraOled(5, 0)).toBeNull();
+      expect(kiemTraOled(0, 10)).not.toBeNull();
+      expect(kiemTraCityPulses(450)).toBeNull();
+      expect(kiemTraCityPulses(1)).not.toBeNull();
+      expect(parseThongTinBoBom('{"chip":"ESP32","mhz":240,"hop":{"aht":1,"t":33.5}}')?.hop?.t).toBe(33.5);
+      expect(parseKetQuaQuetWifi('{"status":"done","nets":[{"s":"A","r":-60}]}')?.nets).toHaveLength(1);
+      expect(parseKetQuaOkBo('{"ok":1}')?.ok).toBe(1);
     } finally {
       ws?.close();
       bridge.destroy();

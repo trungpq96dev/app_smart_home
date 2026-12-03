@@ -260,6 +260,16 @@ class ShellSmokeTest {
         rule.onNodeWithText("Nhật ký hoạt động").assertIsDisplayed()
         rule.onNodeWithText("Lượng nước theo tháng").assertIsDisplayed()
 
+        rule.onNodeWithText("Mạng bo").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("WiFi hiện tại của bo").assertIsDisplayed()
+        rule.onNodeWithText("Quét & Chọn mạng WiFi (2.4GHz)").assertIsDisplayed()
+
+        rule.onNodeWithText("Bo ESP32").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("Thiết bị bo ESP32").assertIsDisplayed()
+        rule.onNodeWithText("Tài nguyên bo").assertIsDisplayed()
+
         rule.onNodeWithText("Kịch bản").performClick()
         rule.mainClock.advanceTimeByFrame()
         rule.onAllNodesWithText("AquaControl").onFirst().assertIsDisplayed()

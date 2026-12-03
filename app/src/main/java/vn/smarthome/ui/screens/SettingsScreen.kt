@@ -911,6 +911,7 @@ private fun FormBomNuoc(
     var brokerTls by remember(cauHinh.brokerTls) { mutableStateOf(cauHinh.brokerTls) }
     var brokerUser by remember(cauHinh.brokerUser) { mutableStateOf(cauHinh.brokerUser) }
     var brokerPass by remember(cauHinh.brokerPass) { mutableStateOf(cauHinh.brokerPass) }
+    var otaPassword by remember(cauHinh.otaPassword) { mutableStateOf(cauHinh.otaPassword) }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Text("Bo bơm nước ESP32 — AquaControl", style = SHType.CardTitle, color = SH.Text)
@@ -958,6 +959,14 @@ private fun FormBomNuoc(
             goiY = "",
             onYeuCauHienMatKhau = { hien -> onYeuCauPinAdmin("Xem mật khẩu MQTT bo bơm nước", hien) },
         )
+        Spacer(Modifier.height(8.dp))
+        OMatKhau(
+            nhan = "Mật khẩu cập nhật của bo (đổi WiFi / OTA)",
+            giaTri = otaPassword,
+            onDoi = { otaPassword = it },
+            goiY = "Tuỳ chọn — dùng khi lưu/quên WiFi trên bo",
+            onYeuCauHienMatKhau = { hien -> onYeuCauPinAdmin("Xem mật khẩu OTA bo bơm nước", hien) },
+        )
         Spacer(Modifier.height(12.dp))
 
         Button(
@@ -971,6 +980,7 @@ private fun FormBomNuoc(
                         brokerTls = brokerTls,
                         brokerUser = brokerUser,
                         brokerPass = brokerPass,
+                        otaPassword = otaPassword,
                     )
                 )
             },
@@ -1013,7 +1023,7 @@ private fun TrangThaiBomNuocCard(
         Spacer(Modifier.height(8.dp))
         Ghi(
             "Topic cố định",
-            "App đọc bomnuoc/state, bomnuoc/status, bomnuoc/usage và gửi lệnh qua bomnuoc/cmd hoặc /api/cmd.",
+            "App đọc bomnuoc/state, bomnuoc/status, bomnuoc/usage, bomnuoc/sys và gửi lệnh qua bomnuoc/cmd hoặc /api/cmd.",
         )
     }
 }

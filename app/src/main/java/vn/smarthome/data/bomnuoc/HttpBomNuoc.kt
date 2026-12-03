@@ -36,14 +36,19 @@ class HttpBomNuoc(
     companion object {
         private const val POLL_NHANH_MS = 1_000L
         private const val POLL_CHAM_MS = 5_000L
+        private const val POLL_SYS_MS = 3_000L
         private const val POLL_USAGE_MS = 30_000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cong = Mutex()
+    @Volatile private var tamDung = false
 
     private val _state = MutableStateFlow<BomNuocState?>(null)
     val state: StateFlow<BomNuocState?> = _state.asStateFlow()
+
+    private val _sys = MutableStateFlow<ThongTinBoBom?>(null)
+    val sys: StateFlow<ThongTinBoBom?> = _sys.asStateFlow()
 
     private val _usage = MutableStateFlow<List<LuongNuocThang>?>(null)
     val usage: StateFlow<List<LuongNuocThang>?> = _usage.asStateFlow()
@@ -65,6 +70,7 @@ class HttpBomNuoc(
             return
         }
         scope.launch { pollState() }
+        scope.launch { pollSys() }
         scope.launch { pollUsage() }
     }
 
@@ -73,18 +79,23 @@ class HttpBomNuoc(
         _link.value = TrangThaiKetNoiBom.ChuaCauHinh
     }
 
+    fun tamDungPoll() { tamDung = true }
+    fun tiepTucPoll() { tamDung = false }
+
     private suspend fun pollState() {
         while (scope.isActive) {
-            cong.withLock {
-                docState()
-                    .onSuccess { s ->
-                        _state.value = s
-                        _link.value = TrangThaiKetNoiBom.TrucTiep(KenhBomNuoc.LAN, 0)
-                        khiNhanTrangThai(s)
-                    }
-                    .onFailure {
-                        _link.value = TrangThaiKetNoiBom.BoOffline
-                    }
+            if (!tamDung) {
+                cong.withLock {
+                    docState()
+                        .onSuccess { s ->
+                            _state.value = s
+                            _link.value = TrangThaiKetNoiBom.TrucTiep(KenhBomNuoc.LAN, 0)
+                            khiNhanTrangThai(s)
+                        }
+                        .onFailure {
+                            _link.value = TrangThaiKetNoiBom.BoOffline
+                        }
+                }
             }
             val nhanh = dangXemMan.value ||
                 _state.value?.bomChinhDangChay == true ||
@@ -93,9 +104,20 @@ class HttpBomNuoc(
         }
     }
 
+    private suspend fun pollSys() {
+        while (scope.isActive) {
+            if (!tamDung && (_link.value is TrangThaiKetNoiBom.TrucTiep || _state.value != null)) {
+                cong.withLock {
+                    docSys().onSuccess { _sys.value = it }
+                }
+            }
+            delay(if (_sys.value == null) 2_000L else POLL_SYS_MS)
+        }
+    }
+
     private suspend fun pollUsage() {
         while (scope.isActive) {
-            if (_link.value is TrangThaiKetNoiBom.TrucTiep || _state.value != null) {
+            if (!tamDung && (_link.value is TrangThaiKetNoiBom.TrucTiep || _state.value != null)) {
                 cong.withLock {
                     docUsage().onSuccess { _usage.value = it }
                 }
@@ -131,11 +153,60 @@ class HttpBomNuoc(
         }
     }
 
+    suspend fun quetWifiMotLan(): Result<KetQuaQuetWifi> = withContext(Dispatchers.IO) {
+        val root = baseUrl ?: return@withContext Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
+        val url = root.newBuilder().addPathSegments("api/scan").build()
+        cong.withLock {
+            goiGet(url) { body ->
+                KetQuaQuetWifi.tuJson(body) ?: throw IOException("JSON scan không hợp lệ")
+            }
+        }
+    }
+
+    suspend fun luuWifi(ssid: String, pass: String, otaPassword: String): Result<KetQuaOkBo> =
+        withContext(Dispatchers.IO) {
+            val root = baseUrl
+                ?: return@withContext Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
+            val url = root.newBuilder().addPathSegments("api/wifi")
+                .addQueryParameter("ssid", ssid)
+                .addQueryParameter("pass", pass)
+                .addQueryParameter("pw", otaPassword)
+                .build()
+            cong.withLock {
+                goiGet(url) { body ->
+                    KetQuaOkBo.tuJson(body) ?: throw IOException("JSON phản hồi không hợp lệ")
+                }
+            }
+        }
+
+    suspend fun quenWifi(otaPassword: String): Result<KetQuaOkBo> =
+        withContext(Dispatchers.IO) {
+            val root = baseUrl
+                ?: return@withContext Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
+            val url = root.newBuilder().addPathSegments("api/wifi")
+                .addQueryParameter("forget", "1")
+                .addQueryParameter("pw", otaPassword)
+                .build()
+            cong.withLock {
+                goiGet(url) { body ->
+                    KetQuaOkBo.tuJson(body) ?: throw IOException("JSON phản hồi không hợp lệ")
+                }
+            }
+        }
+
     private fun docState(): Result<BomNuocState> {
         val root = baseUrl ?: return Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
         val url = root.newBuilder().addPathSegments("api/state").build()
         return goiGet(url) { body ->
             BomNuocState.tuJson(body) ?: throw IOException("JSON trạng thái không hợp lệ")
+        }
+    }
+
+    private fun docSys(): Result<ThongTinBoBom> {
+        val root = baseUrl ?: return Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
+        val url = root.newBuilder().addPathSegments("api/sys").build()
+        return goiGet(url) { body ->
+            ThongTinBoBom.tuJson(body) ?: throw IOException("JSON sys không hợp lệ")
         }
     }
 

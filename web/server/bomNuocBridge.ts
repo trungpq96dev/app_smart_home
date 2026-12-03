@@ -9,27 +9,36 @@ import {
   dinhDangQueryBaoVe,
   ganBang,
   kiemTraBaoVe,
+  kiemTraCityPulses,
+  kiemTraOled,
   lamTronBaoVe,
   nguongImLangGiay,
   NhatKyBomNuocStore,
   nhanCheDoBon,
   parseBomNuocState,
+  parseKetQuaOkBo,
+  parseKetQuaQuetWifi,
   parseLuongNuocThang,
+  parseThongTinBoBom,
   type BomNuocCmd,
   type BomNuocState,
   type KenhBomNuoc,
   type KetQuaLenhBomRes,
   type LuongNuocThang,
+  type MangWifiQuet,
   type SuKienBom,
+  type ThongTinBoBom,
   type TrangThaiKetNoiBom,
 } from './bomNuocModel.js';
 import type { BomNuocConfig } from './configStore.js';
 
 export interface BomNuocSnapshot {
   state: BomNuocState | null;
+  sys: ThongTinBoBom | null;
   usage: LuongNuocThang[];
   link: TrangThaiKetNoiBom;
   kenh: KenhBomNuoc;
+  lanAvailable: boolean;
   pending: string[];
   log: SuKienBom[];
 }
@@ -38,10 +47,23 @@ export interface BomNuocBridgeOptions {
   logPath?: string;
   pollFastMs?: number;
   pollSlowMs?: number;
+  pollSysMs?: number;
   pollUsageMs?: number;
   lanProbeMs?: number;
   cmdTimeoutMs?: number;
+  scanPollDelayMs?: number;
   fetchFn?: typeof fetch;
+}
+
+export interface BomWifiScanRes {
+  ok: boolean;
+  nets: MangWifiQuet[];
+  message: string;
+}
+
+export interface BomWifiActionRes {
+  ok: boolean;
+  message: string;
 }
 
 interface CommandWaiter {
@@ -188,6 +210,53 @@ function validateAndPlanCmd(raw: unknown): ParsedBomCmd | { error: string } {
       };
     }
 
+    case 'oled': {
+      if (typeof body.auto !== 'boolean') {
+        return { error: 'Thiếu tuỳ chọn tự chuyển trang OLED.' };
+      }
+      const pageSec = Number(body.pageSec);
+      const sleepSec = Number(body.sleepSec);
+      const err = kiemTraOled(pageSec, sleepSec);
+      if (err) {
+        return { error: err };
+      }
+      const a = body.auto ? 1 : 0;
+      const t = Math.trunc(pageSec);
+      const g = Math.trunc(sleepSec);
+      return {
+        cmd: { kind: 'oled', auto: body.auto, pageSec: t, sleepSec: g },
+        khoa: 'oled',
+        query: `oledAuto=${a}&oledPage=${t}&oledSleep=${g}`,
+        confirm: (s) => s.oledAuto === a && s.oledPage === t && s.oledSleep === g,
+        successMsg: 'Bo đã lưu cấu hình màn hình OLED.',
+      };
+    }
+
+    case 'cityPulses': {
+      const rawPulses = Number(body.pulses);
+      const err = kiemTraCityPulses(rawPulses);
+      if (err) {
+        return { error: err };
+      }
+      const p = Math.round(rawPulses * 10) / 10;
+      return {
+        cmd: { kind: 'cityPulses', pulses: p },
+        khoa: 'cityPulses',
+        query: `cfgCityPulses=${p}`,
+        confirm: (s) => ganBang(s.cityPulses, p, 0.05),
+        successMsg: 'Đã lưu hiệu chuẩn cảm biến nước máy.',
+      };
+    }
+
+    case 'cityUsageClear':
+      return {
+        cmd: { kind: 'cityUsageClear' },
+        khoa: 'cityUsageClear',
+        query: 'cityUsageClear=1',
+        confirm: () => true,
+        successMsg: 'Đã xoá thống kê nước máy trên bo.',
+      };
+
     case 'lvlSetEmpty':
       return {
         cmd: { kind: 'lvlSetEmpty' },
@@ -235,9 +304,11 @@ export class BomNuocBridge {
   private readonly nhatKy: NhatKyBomNuocStore;
   private readonly pollFastMs: number;
   private readonly pollSlowMs: number;
+  private readonly pollSysMs: number;
   private readonly pollUsageMs: number;
   private readonly lanProbeMs: number;
   private readonly cmdTimeoutMs: number;
+  private readonly scanPollDelayMs: number;
   private readonly fetchFn: typeof fetch;
 
   private config: BomNuocConfig;
@@ -245,6 +316,7 @@ export class BomNuocBridge {
 
   // Shared published snapshot
   private state: BomNuocState | null = null;
+  private sys: ThongTinBoBom | null = null;
   private usage: LuongNuocThang[] = [];
   private link: TrangThaiKetNoiBom = { state: 'chua_cau_hinh' };
   private kenh: KenhBomNuoc = 'KHONG';
@@ -252,11 +324,14 @@ export class BomNuocBridge {
 
   // Per-channel state
   private lanState: BomNuocState | null = null;
+  private lanSys: ThongTinBoBom | null = null;
   private lanUsage: LuongNuocThang[] | null = null;
   private lanLink: TrangThaiKetNoiBom = { state: 'chua_cau_hinh' };
+  private lanPaused = false;
 
   private mqttClient: MqttClient | null = null;
   private mqttState: BomNuocState | null = null;
+  private mqttSys: ThongTinBoBom | null = null;
   private mqttUsage: LuongNuocThang[] | null = null;
   private mqttLink: TrangThaiKetNoiBom = { state: 'chua_cau_hinh' };
   private mqttLastStateAt = 0;
@@ -266,6 +341,7 @@ export class BomNuocBridge {
 
   // Timers & serialized HTTP mutex
   private lanPollTimer: NodeJS.Timeout | null = null;
+  private lanSysTimer: NodeJS.Timeout | null = null;
   private lanUsageTimer: NodeJS.Timeout | null = null;
   private lanProbeTimer: NodeJS.Timeout | null = null;
   private mqttWatchdogTimer: NodeJS.Timeout | null = null;
@@ -282,9 +358,11 @@ export class BomNuocBridge {
     this.nhatKy = new NhatKyBomNuocStore(options.logPath);
     this.pollFastMs = options.pollFastMs ?? 1000;
     this.pollSlowMs = options.pollSlowMs ?? 5000;
+    this.pollSysMs = options.pollSysMs ?? 3000;
     this.pollUsageMs = options.pollUsageMs ?? 30_000;
     this.lanProbeMs = options.lanProbeMs ?? 15_000;
     this.cmdTimeoutMs = options.cmdTimeoutMs ?? CHO_XAC_NHAN_BOM_MS;
+    this.scanPollDelayMs = options.scanPollDelayMs ?? 1200;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
 
     this.wss.on('connection', (ws) => {
@@ -344,9 +422,11 @@ export class BomNuocBridge {
   getSnapshot(): BomNuocSnapshot {
     return {
       state: this.state,
+      sys: this.sys,
       usage: this.usage,
       link: this.link,
       kenh: this.kenh,
+      lanAvailable: this.lanLink.state === 'truc_tiep',
       pending: Array.from(this.pendingKhoa),
       log: this.nhatKy.getDanhSach(),
     };
@@ -368,6 +448,7 @@ export class BomNuocBridge {
 
     if (!coLan && !coMqtt) {
       this.state = null;
+      this.sys = null;
       this.usage = [];
       this.link = { state: 'chua_cau_hinh' };
       this.kenh = 'KHONG';
@@ -384,6 +465,7 @@ export class BomNuocBridge {
       this.lanLink = { state: 'dang_noi' };
       this.scheduleLanProbe(gen, 0);
       this.scheduleLanPoll(gen, this.pollFastMs);
+      this.scheduleLanSys(gen, 1200);
       this.scheduleLanUsage(gen, 1500);
     } else {
       this.kenh = 'MQTT';
@@ -395,6 +477,7 @@ export class BomNuocBridge {
     this.generation++;
 
     if (this.lanPollTimer) { clearTimeout(this.lanPollTimer); this.lanPollTimer = null; }
+    if (this.lanSysTimer) { clearTimeout(this.lanSysTimer); this.lanSysTimer = null; }
     if (this.lanUsageTimer) { clearTimeout(this.lanUsageTimer); this.lanUsageTimer = null; }
     if (this.lanProbeTimer) { clearTimeout(this.lanProbeTimer); this.lanProbeTimer = null; }
     if (this.mqttWatchdogTimer) { clearInterval(this.mqttWatchdogTimer); this.mqttWatchdogTimer = null; }
@@ -416,9 +499,12 @@ export class BomNuocBridge {
     }
 
     this.lanState = null;
+    this.lanSys = null;
     this.lanUsage = null;
     this.lanLink = { state: 'chua_cau_hinh' };
+    this.lanPaused = false;
     this.mqttState = null;
+    this.mqttSys = null;
     this.mqttUsage = null;
     this.mqttLink = { state: 'chua_cau_hinh' };
     this.mqttLastStateAt = 0;
@@ -514,7 +600,11 @@ export class BomNuocBridge {
         }
       }
 
-      if (cmd.kind === 'usageClear' && this.kenh === 'LAN' && hasLanConfig(this.config)) {
+      if (
+        (cmd.kind === 'usageClear' || cmd.kind === 'cityUsageClear') &&
+        this.kenh === 'LAN' &&
+        hasLanConfig(this.config)
+      ) {
         void this.fetchLanUsage(this.generation);
       }
 
@@ -522,6 +612,139 @@ export class BomNuocBridge {
     } finally {
       this.pendingKhoa.delete(khoa);
       this.broadcast({ type: 'pending', pending: Array.from(this.pendingKhoa) });
+    }
+  }
+
+  // ---- WiFi bo ESP32 (chi qua HTTP LAN) ----
+
+  async scanWifi(): Promise<BomWifiScanRes> {
+    if (!hasLanConfig(this.config)) {
+      return { ok: false, nets: [], message: 'Chưa khai báo địa chỉ bo trong mạng LAN.' };
+    }
+    const gen = this.generation;
+    this.lanPaused = true;
+    try {
+      let retried = false;
+      for (let tries = 0; tries < 20; tries++) {
+        if (gen !== this.generation) {
+          return { ok: false, nets: [], message: 'Cấu hình kết nối đã thay đổi.' };
+        }
+        const raw = await this.withHttpLock(async () => {
+          try {
+            const text = await this.httpGetText('/api/scan', 8000);
+            return parseKetQuaQuetWifi(text);
+          } catch {
+            return null;
+          }
+        });
+        if (!raw) {
+          return { ok: false, nets: [], message: 'Không gọi được bo trong LAN. Kiểm tra địa chỉ IP bo.' };
+        }
+        if (raw.status === 'done') {
+          const msg = raw.nets.length === 0
+            ? 'Không thấy mạng 2.4GHz nào. ESP32 không hỗ trợ băng 5GHz.'
+            : `Thấy ${raw.nets.length} mạng 2.4GHz, chọn một mạng rồi nhập mật khẩu.`;
+          return { ok: true, nets: raw.nets, message: msg };
+        }
+        if (raw.status === 'error') {
+          if (!retried) {
+            retried = true;
+            await new Promise((r) => setTimeout(r, Math.max(20, this.scanPollDelayMs)));
+            continue;
+          }
+          return { ok: false, nets: [], message: raw.msg || 'Bo báo lỗi khi quét WiFi.' };
+        }
+        await new Promise((r) => setTimeout(r, this.scanPollDelayMs));
+      }
+      return { ok: false, nets: [], message: 'Dò lâu bất thường, bấm Quét mạng để thử lại.' };
+    } finally {
+      if (gen === this.generation) {
+        this.lanPaused = false;
+      }
+    }
+  }
+
+  async saveWifi(ssid: string, pass: string, otaPassword?: string): Promise<BomWifiActionRes> {
+    if (!hasLanConfig(this.config)) {
+      return { ok: false, message: 'Chưa khai báo địa chỉ bo trong mạng LAN.' };
+    }
+    const cleanSsid = ssid.trim();
+    if (!cleanSsid) {
+      return { ok: false, message: 'Chưa chọn hoặc chưa nhập tên WiFi (SSID).' };
+    }
+    const pw = (otaPassword?.trim() || this.config.otaPassword || '').trim();
+    if (!pw) {
+      return { ok: false, message: 'Chưa nhập mật khẩu cập nhật của bo (OTA).' };
+    }
+    const gen = this.generation;
+    this.lanPaused = true;
+    try {
+      const q = new URLSearchParams({ ssid: cleanSsid, pass, pw }).toString();
+      const res = await this.withHttpLock(async () => {
+        try {
+          const text = await this.httpGetText(`/api/wifi?${q}`, 6000);
+          return { ok: true as const, data: parseKetQuaOkBo(text) };
+        } catch {
+          return { ok: false as const, data: null };
+        }
+      });
+      if (res.ok && res.data?.ok === 1) {
+        return {
+          ok: true,
+          message: `Đã lưu "${cleanSsid}". Bo đang khởi động lại (mất kết nối ~15 giây).`,
+        };
+      }
+      if (res.ok) {
+        return {
+          ok: false,
+          message: res.data?.msg || 'Bo không nhận lệnh lưu WiFi (kiểm tra mật khẩu cập nhật).',
+        };
+      }
+      return {
+        ok: false,
+        message: 'Không nhận được xác nhận từ bo. Có thể đã lưu và bo đang khởi động lại — chờ khoảng 15 giây rồi kiểm tra lại.',
+      };
+    } finally {
+      if (gen === this.generation) {
+        this.lanPaused = false;
+      }
+    }
+  }
+
+  async forgetWifi(otaPassword?: string): Promise<BomWifiActionRes> {
+    if (!hasLanConfig(this.config)) {
+      return { ok: false, message: 'Chưa khai báo địa chỉ bo trong mạng LAN.' };
+    }
+    const pw = (otaPassword?.trim() || this.config.otaPassword || '').trim();
+    if (!pw) {
+      return { ok: false, message: 'Chưa nhập mật khẩu cập nhật của bo (OTA).' };
+    }
+    const gen = this.generation;
+    this.lanPaused = true;
+    try {
+      const q = new URLSearchParams({ forget: '1', pw }).toString();
+      const res = await this.withHttpLock(async () => {
+        try {
+          const text = await this.httpGetText(`/api/wifi?${q}`, 6000);
+          return parseKetQuaOkBo(text);
+        } catch {
+          return null;
+        }
+      });
+      if (res?.ok === 1) {
+        return {
+          ok: true,
+          message: 'Đã quên WiFi. Bo khởi động lại và sẽ dùng mạng ghi trong firmware hoặc tự phát AP.',
+        };
+      }
+      return {
+        ok: false,
+        message: res?.msg || 'Bo không nhận lệnh quên WiFi.',
+      };
+    } finally {
+      if (gen === this.generation) {
+        this.lanPaused = false;
+      }
     }
   }
 
@@ -580,6 +803,10 @@ export class BomNuocBridge {
 
   private async runLanProbe(gen: number): Promise<void> {
     if (gen !== this.generation || !hasLanConfig(this.config)) return;
+    if (this.lanPaused) {
+      this.scheduleLanProbe(gen, this.lanProbeMs);
+      return;
+    }
     const goiDuoc = this.config.uuTienLan && (await this.probeLanOnce(gen));
     if (gen !== this.generation) return;
 
@@ -608,26 +835,66 @@ export class BomNuocBridge {
 
   private async runLanPoll(gen: number): Promise<void> {
     if (gen !== this.generation || !hasLanConfig(this.config)) return;
-    await this.withHttpLock(async () => {
-      if (gen !== this.generation || !hasLanConfig(this.config)) return;
-      try {
-        const text = await this.httpGetText('/api/state', 4000);
-        const parsed = parseBomNuocState(text);
-        if (!parsed) throw new Error('JSON trạng thái không hợp lệ');
-        this.onLanState(parsed, gen);
-      } catch {
-        if (gen !== this.generation) return;
-        this.lanLink = { state: 'bo_offline' };
-        if (this.lanOwns()) {
-          this.setLink(this.lanLink);
+    if (!this.lanPaused) {
+      await this.withHttpLock(async () => {
+        if (gen !== this.generation || !hasLanConfig(this.config) || this.lanPaused) return;
+        try {
+          const text = await this.httpGetText('/api/state', 4000);
+          const parsed = parseBomNuocState(text);
+          if (!parsed) throw new Error('JSON trạng thái không hợp lệ');
+          this.onLanState(parsed, gen);
+        } catch {
+          if (gen !== this.generation) return;
+          const wasAvail = this.lanLink.state === 'truc_tiep';
+          this.lanLink = { state: 'bo_offline' };
+          if (this.lanOwns()) {
+            this.setLink(this.lanLink);
+          } else if (wasAvail) {
+            this.broadcast({ type: 'link', link: this.link, kenh: this.kenh, lanAvailable: false });
+          }
         }
-      }
-    });
+      });
+    }
 
     if (gen === this.generation) {
       const nextMs = this.isFastPoll() ? this.pollFastMs : this.pollSlowMs;
       this.scheduleLanPoll(gen, nextMs);
     }
+  }
+
+  private scheduleLanSys(gen: number, delayMs: number): void {
+    if (gen !== this.generation || !hasLanConfig(this.config)) return;
+    this.lanSysTimer = setTimeout(() => {
+      void this.runLanSys(gen);
+    }, delayMs);
+  }
+
+  private async runLanSys(gen: number): Promise<void> {
+    if (gen !== this.generation || !hasLanConfig(this.config)) return;
+    if (!this.lanPaused && (this.lanLink.state === 'truc_tiep' || this.lanState !== null)) {
+      await this.fetchLanSys(gen);
+    }
+    if (gen === this.generation) {
+      this.scheduleLanSys(gen, this.lanSys === null ? 2000 : this.pollSysMs);
+    }
+  }
+
+  private async fetchLanSys(gen: number): Promise<void> {
+    if (gen !== this.generation || !hasLanConfig(this.config)) return;
+    await this.withHttpLock(async () => {
+      if (gen !== this.generation || !hasLanConfig(this.config) || this.lanPaused) return;
+      try {
+        const text = await this.httpGetText('/api/sys', 4000);
+        const parsed = parseThongTinBoBom(text);
+        if (!parsed) return;
+        this.lanSys = parsed;
+        if (this.lanOwns()) {
+          this.applySys(parsed);
+        }
+      } catch {
+        // ignore transient sys fetch errors
+      }
+    });
   }
 
   private scheduleLanUsage(gen: number, delayMs: number): void {
@@ -639,7 +906,7 @@ export class BomNuocBridge {
 
   private async runLanUsage(gen: number): Promise<void> {
     if (gen !== this.generation || !hasLanConfig(this.config)) return;
-    if (this.lanLink.state === 'truc_tiep' || this.lanState !== null) {
+    if (!this.lanPaused && (this.lanLink.state === 'truc_tiep' || this.lanState !== null)) {
       await this.fetchLanUsage(gen);
     }
     if (gen === this.generation) {
@@ -704,7 +971,7 @@ export class BomNuocBridge {
       if (this.generation !== gen) return;
       this.mqttConnectedAt = Date.now();
       client.subscribe(
-        [BOM_NUOC_TOPICS.STATE, BOM_NUOC_TOPICS.STATUS, BOM_NUOC_TOPICS.USAGE],
+        [BOM_NUOC_TOPICS.STATE, BOM_NUOC_TOPICS.STATUS, BOM_NUOC_TOPICS.USAGE, BOM_NUOC_TOPICS.SYS],
         { qos: 1 },
         (err) => {
           if (this.generation !== gen || !err) return;
@@ -761,6 +1028,14 @@ export class BomNuocBridge {
             this.applyUsage(parsed);
           }
         }
+      } else if (topic === BOM_NUOC_TOPICS.SYS) {
+        const parsed = parseThongTinBoBom(payload);
+        if (parsed) {
+          this.mqttSys = parsed;
+          if (this.kenh !== 'LAN') {
+            this.applySys(parsed);
+          }
+        }
       }
     });
 
@@ -800,15 +1075,22 @@ export class BomNuocBridge {
     if (k === 'LAN') {
       this.setLink(this.lanLink);
       if (this.lanState) this.applyState(this.lanState);
+      if (this.lanSys) this.applySys(this.lanSys);
       if (this.lanUsage) this.applyUsage(this.lanUsage);
     } else if (k === 'MQTT') {
       this.setLink(this.mqttLink);
       if (this.mqttState) this.applyState(this.mqttState);
+      if (this.mqttSys) this.applySys(this.mqttSys);
       if (this.mqttUsage) this.applyUsage(this.mqttUsage);
     } else {
       this.setLink({ state: 'chua_cau_hinh' });
     }
-    this.broadcast({ type: 'link', link: this.link, kenh: this.kenh });
+    this.broadcast({
+      type: 'link',
+      link: this.link,
+      kenh: this.kenh,
+      lanAvailable: this.lanLink.state === 'truc_tiep',
+    });
   }
 
   private async sendViaPreferredChannel(query: string): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -877,6 +1159,11 @@ export class BomNuocBridge {
     }
   }
 
+  private applySys(sy: ThongTinBoBom): void {
+    this.sys = sy;
+    this.broadcast({ type: 'sys', sys: sy });
+  }
+
   private applyUsage(u: LuongNuocThang[]): void {
     this.usage = u;
     this.broadcast({ type: 'usage', usage: u });
@@ -887,7 +1174,12 @@ export class BomNuocBridge {
     const nextKey = JSON.stringify(next);
     this.link = next;
     if (prevKey !== nextKey) {
-      this.broadcast({ type: 'link', link: next, kenh: this.kenh });
+      this.broadcast({
+        type: 'link',
+        link: next,
+        kenh: this.kenh,
+        lanAvailable: this.lanLink.state === 'truc_tiep',
+      });
       for (const cb of this.linkListeners) {
         try {
           cb(next, this.kenh);

@@ -90,10 +90,13 @@ import vn.smarthome.data.bomnuoc.KenhBomNuoc
 import vn.smarthome.data.bomnuoc.KetQuaLenhBom
 import vn.smarthome.data.bomnuoc.LoiBomNuoc
 import vn.smarthome.data.bomnuoc.LuongNuocThang
+import vn.smarthome.data.bomnuoc.MangWifiQuet
 import vn.smarthome.data.bomnuoc.NhatKyBomNuoc
 import vn.smarthome.data.bomnuoc.QuanLyBomNuoc
 import vn.smarthome.data.bomnuoc.SuKienBom
+import vn.smarthome.data.bomnuoc.ThongTinBoBom
 import vn.smarthome.data.bomnuoc.TrangThaiKetNoiBom
+import kotlin.math.roundToLong
 import java.io.File
 import java.time.LocalDate
 
@@ -581,9 +584,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, CauHinhBomNuoc())
 
     val bomNuoc: StateFlow<BomNuocState?> = quanLyBom.state
+    val thongTinBoBom: StateFlow<ThongTinBoBom?> = quanLyBom.sys
     val luongNuocThang: StateFlow<List<LuongNuocThang>> = quanLyBom.usage
     val ketNoiBom: StateFlow<TrangThaiKetNoiBom> = quanLyBom.link
     val kenhBom: StateFlow<KenhBomNuoc> = quanLyBom.kenh
+    val lanBomKhaDung: StateFlow<Boolean> = quanLyBom.lanKhaDung
     val choBomNuoc: StateFlow<Set<String>> = quanLyBom.choLenh
     val nhatKyBomNuoc: StateFlow<List<SuKienBom>> = nhatKyBom.danhSach
 
@@ -1172,6 +1177,78 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun xoaLichSuNuocTrenBo() {
         guiLenhBom("usageClear", "usageClear=1", "Đã xoá lịch sử lượng nước trên bo.") { true }
+    }
+
+    fun xoaNuocMayTrenBo() {
+        guiLenhBom("cityUsageClear", "cityUsageClear=1", "Đã xoá thống kê nước máy trên bo.") { true }
+    }
+
+    fun luuOledBom(auto: Boolean, pageSec: Int, sleepSec: Int) {
+        val a = if (auto) 1 else 0
+        val q = "oledAuto=$a&oledPage=$pageSec&oledSleep=$sleepSec"
+        guiLenhBom("oled", q, "Bo đã lưu cấu hình màn hình OLED.") { s ->
+            s.oledAuto == a && s.oledPage == pageSec.toLong() && s.oledSleep == sleepSec.toLong()
+        }
+    }
+
+    fun luuCityPulsesBom(pulses: Double) {
+        val p = (pulses * 10.0).roundToLong() / 10.0
+        guiLenhBom("cityPulses", "cfgCityPulses=$p", "Đã lưu hiệu chuẩn cảm biến nước máy.") { s ->
+            QuanLyBomNuoc.ganBang(s.cityPulses, p, 0.05)
+        }
+    }
+
+    suspend fun quetWifiBo(onTrangThai: (String) -> Unit): Result<List<MangWifiQuet>> =
+        quanLyBom.quetWifi(onTrangThai)
+
+    fun luuWifiBo(
+        ssid: String,
+        pass: String,
+        otaPassword: String,
+        onDone: (Boolean, String) -> Unit = { _, _ -> },
+    ) {
+        viewModelScope.launch {
+            val pw = otaPassword.ifBlank { cauHinhBomNuoc.value.otaPassword }
+            val r = quanLyBom.luuWifiBo(ssid, pass, pw)
+            val okRes = r.getOrNull()
+            when {
+                r.isSuccess && okRes?.thanhCong == true -> {
+                    val msg = "Đã lưu \"$ssid\". Bo đang khởi động lại (~15 giây)."
+                    _thongBao.tryEmit(msg)
+                    onDone(true, msg)
+                }
+                r.isSuccess -> {
+                    val msg = okRes?.msg?.ifBlank { null } ?: "Bo không nhận lệnh lưu WiFi (kiểm tra mật khẩu cập nhật)."
+                    _thongBao.tryEmit(msg)
+                    onDone(false, msg)
+                }
+                else -> {
+                    val msg = "Không nhận được xác nhận từ bo. Có thể đã lưu và bo đang khởi động lại — chờ khoảng 15 giây rồi kiểm tra lại."
+                    _thongBao.tryEmit(msg)
+                    onDone(false, msg)
+                }
+            }
+        }
+    }
+
+    fun quenWifiBo(
+        otaPassword: String,
+        onDone: (Boolean, String) -> Unit = { _, _ -> },
+    ) {
+        viewModelScope.launch {
+            val pw = otaPassword.ifBlank { cauHinhBomNuoc.value.otaPassword }
+            val r = quanLyBom.quenWifiBo(pw)
+            val okRes = r.getOrNull()
+            if (r.isSuccess && okRes?.thanhCong == true) {
+                val msg = "Đã quên WiFi. Bo khởi động lại và sẽ dùng mạng trong firmware hoặc tự phát AP."
+                _thongBao.tryEmit(msg)
+                onDone(true, msg)
+            } else {
+                val msg = okRes?.msg?.ifBlank { null } ?: "Bo không nhận lệnh quên WiFi."
+                _thongBao.tryEmit(msg)
+                onDone(false, msg)
+            }
+        }
     }
 
     fun xoaNhatKyBomCucBo() {

@@ -34,6 +34,7 @@ export interface BomNuocConfig {
   brokerTls: boolean;
   brokerUser: string;
   brokerPass: string;
+  otaPassword: string;
 }
 
 export interface TelegramConfig {
@@ -70,7 +71,10 @@ export interface PublicAppConfig {
   camera: Omit<CameraConfig, 'matKhau'> & { coMatKhau: boolean };
   weather: WeatherConfig;
   aquaControlUrl: string;
-  bomNuoc: Omit<BomNuocConfig, 'brokerPass'> & { coMatKhau: boolean };
+  bomNuoc: Omit<BomNuocConfig, 'brokerPass' | 'otaPassword'> & {
+    coMatKhau: boolean;
+    coOtaPassword: boolean;
+  };
   telegram: Omit<TelegramConfig, 'botToken'> & { coBotToken: boolean };
   adminPin: { enabled: boolean; daDatPin: boolean };
 }
@@ -162,6 +166,7 @@ function defaultFromEnv(): AppServerConfig {
       brokerTls: parseBool(process.env.BOMNUOC_MQTT_TLS, true),
       brokerUser: process.env.BOMNUOC_MQTT_USER?.trim() ?? '',
       brokerPass: process.env.BOMNUOC_MQTT_PASS ?? '',
+      otaPassword: process.env.BOMNUOC_OTA_PASSWORD ?? '',
     },
     telegram: {
       enabled: parseBool(process.env.TELEGRAM_ENABLED, false),
@@ -245,6 +250,7 @@ export class ConfigStore {
           brokerTls: typeof parsed.bomNuoc?.brokerTls === 'boolean' ? parsed.bomNuoc.brokerTls : base.bomNuoc.brokerTls,
           brokerUser: typeof parsed.bomNuoc?.brokerUser === 'string' ? parsed.bomNuoc.brokerUser.trim() : base.bomNuoc.brokerUser,
           brokerPass: typeof parsed.bomNuoc?.brokerPass === 'string' ? parsed.bomNuoc.brokerPass : base.bomNuoc.brokerPass,
+          otaPassword: typeof parsed.bomNuoc?.otaPassword === 'string' ? parsed.bomNuoc.otaPassword : base.bomNuoc.otaPassword,
         },
         telegram: {
           enabled: typeof parsed.telegram?.enabled === 'boolean' ? parsed.telegram.enabled : base.telegram.enabled,
@@ -292,14 +298,18 @@ export class ConfigStore {
   getPublicConfig(): PublicAppConfig {
     const { matKhau: mqttPass, ...mqttRest } = this.config.mqtt;
     const { matKhau: camPass, ...camRest } = this.config.camera;
-    const { brokerPass: bomPass, ...bomRest } = this.config.bomNuoc;
+    const { brokerPass: bomPass, otaPassword: bomOtaPass, ...bomRest } = this.config.bomNuoc;
     const { botToken, ...teleRest } = this.config.telegram;
     return {
       mqtt: { ...mqttRest, coMatKhau: mqttPass.length > 0 },
       camera: { ...camRest, coMatKhau: camPass.length > 0 },
       weather: { ...this.config.weather },
       aquaControlUrl: this.config.aquaControlUrl,
-      bomNuoc: { ...bomRest, coMatKhau: bomPass.length > 0 },
+      bomNuoc: {
+        ...bomRest,
+        coMatKhau: bomPass.length > 0,
+        coOtaPassword: bomOtaPass.length > 0,
+      },
       telegram: { ...teleRest, coBotToken: botToken.length > 0 },
       adminPin: {
         enabled: this.config.adminPin.enabled,
@@ -388,13 +398,20 @@ export class ConfigStore {
     return this.config;
   }
 
-  updateBomNuoc(input: Partial<BomNuocConfig> & { xoaMatKhau?: boolean }): AppServerConfig {
+  updateBomNuoc(
+    input: Partial<BomNuocConfig> & { xoaMatKhau?: boolean; xoaOtaPassword?: boolean },
+  ): AppServerConfig {
     const prev = this.config.bomNuoc;
     const nextPass = input.xoaMatKhau
       ? ''
       : typeof input.brokerPass === 'string' && input.brokerPass.length > 0
         ? input.brokerPass
         : prev.brokerPass;
+    const nextOtaPass = input.xoaOtaPassword
+      ? ''
+      : typeof input.otaPassword === 'string' && input.otaPassword.length > 0
+        ? input.otaPassword
+        : prev.otaPassword;
     const brokerPort =
       typeof input.brokerPort === 'number' && Number.isFinite(input.brokerPort)
         ? Math.min(65535, Math.max(1, Math.trunc(input.brokerPort)))
@@ -409,6 +426,7 @@ export class ConfigStore {
         brokerTls: typeof input.brokerTls === 'boolean' ? input.brokerTls : prev.brokerTls,
         brokerUser: typeof input.brokerUser === 'string' ? input.brokerUser.trim() : prev.brokerUser,
         brokerPass: nextPass,
+        otaPassword: nextOtaPass,
       },
     };
     this.persist();

@@ -141,6 +141,10 @@ data class BomNuocState(
     val useM: String? = null,
     val useT: Double? = null,
 
+    val oledAuto: Int? = null,
+    val oledSleep: Long? = null,
+    val oledPage: Long? = null,
+
     val temps: List<CamBienNhiet>? = null,
     val io: List<ChanIo>? = null,
 ) {
@@ -185,6 +189,8 @@ data class BomNuocState(
 
     val coNhanhNuocMay: Boolean get() = fCity != null
     val coDenPhu: Boolean get() = den != null
+    val coOled: Boolean get() = oledAuto != null
+    val oledTuChuyenTrang: Boolean get() = oledAuto == 1
 
     companion object {
         const val DUNG_TICH_BON_LIT = 1500
@@ -229,6 +235,9 @@ data class BomNuocState(
                 calLT = o.optDoubleOrNull("calLT"),
                 useM = o.optStringOrNull("useM"),
                 useT = o.optDoubleOrNull("useT"),
+                oledAuto = o.optIntOrNull("oledAuto"),
+                oledSleep = o.optLongOrNull("oledSleep"),
+                oledPage = o.optLongOrNull("oledPage"),
                 temps = o.optJSONArray("temps")?.let { arr ->
                     buildList {
                         for (i in 0 until arr.length()) {
@@ -317,6 +326,140 @@ sealed interface KetQuaLenhBom {
     data object ChuaXacNhan : KetQuaLenhBom
     data class GuiThatBai(val lyDo: String) : KetQuaLenhBom
     data object BiKhoaBaoVe : KetQuaLenhBom
+}
+
+/** Cam bien AHT20 + BMP280 trong hop dien (`sys.hop`). */
+data class CamBienHopDien(
+    val aht: Int? = null,
+    val bmp: Int? = null,
+    val t: Double? = null,
+    val h: Double? = null,
+    val p: Double? = null,
+    val tb: Double? = null,
+    val nong: Double? = null,
+    val am: Double? = null,
+) {
+    val coAht: Boolean get() = aht == 1
+    val coBmp: Boolean get() = (bmp ?: 0) != 0
+    val quaNong: Boolean get() = (t ?: tb)?.let { v -> nong != null && v >= nong } == true
+    val quaAm: Boolean get() = h != null && am != null && h >= am
+
+    companion object {
+        fun tuJsonObject(o: JSONObject): CamBienHopDien = CamBienHopDien(
+            aht = o.optIntOrNull("aht"),
+            bmp = o.optIntOrNull("bmp"),
+            t = o.optDoubleOrNull("t"),
+            h = o.optDoubleOrNull("h"),
+            p = o.optDoubleOrNull("p"),
+            tb = o.optDoubleOrNull("tb"),
+            nong = o.optDoubleOrNull("nong"),
+            am = o.optDoubleOrNull("am"),
+        )
+    }
+}
+
+/** Goi tai nguyen cua bo ESP32 (`GET /api/sys` hoac topic `bomnuoc/sys`). */
+data class ThongTinBoBom(
+    val cpu: Double? = null,
+    val vong: Long? = null,
+    val chamMs: Double? = null,
+    val mhz: Int? = null,
+    val chip: String? = null,
+    val heapTong: Long? = null,
+    val heapTrong: Long? = null,
+    val heapMin: Long? = null,
+    val heapKhoi: Long? = null,
+    val flash: Long? = null,
+    val app: Long? = null,
+    val appMax: Long? = null,
+    val nvsDung: Long? = null,
+    val nvsTong: Long? = null,
+    val up: Long? = null,
+    val hop: CamBienHopDien? = null,
+) {
+    val ramDangDungByte: Long?
+        get() = if (heapTong != null && heapTrong != null) (heapTong - heapTrong).coerceAtLeast(0L) else null
+
+    companion object {
+        fun tuJson(raw: String): ThongTinBoBom? = runCatching {
+            val o = JSONObject(raw.trim())
+            ThongTinBoBom(
+                cpu = o.optDoubleOrNull("cpu"),
+                vong = o.optLongOrNull("vong"),
+                chamMs = o.optDoubleOrNull("chamMs"),
+                mhz = o.optIntOrNull("mhz"),
+                chip = o.optStringOrNull("chip"),
+                heapTong = o.optLongOrNull("heapTong"),
+                heapTrong = o.optLongOrNull("heapTrong"),
+                heapMin = o.optLongOrNull("heapMin"),
+                heapKhoi = o.optLongOrNull("heapKhoi"),
+                flash = o.optLongOrNull("flash"),
+                app = o.optLongOrNull("app"),
+                appMax = o.optLongOrNull("appMax"),
+                nvsDung = o.optLongOrNull("nvsDung"),
+                nvsTong = o.optLongOrNull("nvsTong"),
+                up = o.optLongOrNull("up"),
+                hop = o.optJSONObject("hop")?.let { CamBienHopDien.tuJsonObject(it) },
+            )
+        }.getOrNull()
+    }
+}
+
+data class MangWifiQuet(
+    val ssid: String = "",
+    val rssi: Int = 0,
+)
+
+/** Ket qua goi `GET /api/scan`. */
+data class KetQuaQuetWifi(
+    val status: String = "",
+    val msg: String = "",
+    val nets: List<MangWifiQuet> = emptyList(),
+) {
+    val dangQuet: Boolean get() = status == "scanning"
+    val hoanTat: Boolean get() = status == "done"
+    val coLoi: Boolean get() = status == "error"
+
+    companion object {
+        fun tuJson(raw: String): KetQuaQuetWifi? = runCatching {
+            val o = JSONObject(raw.trim())
+            val arr = o.optJSONArray("nets")
+            val nets = buildList {
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val s = item.optStringOrNull("s").orEmpty()
+                        if (s.isNotBlank()) {
+                            add(MangWifiQuet(ssid = s, rssi = item.optIntOrNull("r") ?: 0))
+                        }
+                    }
+                }
+            }
+            KetQuaQuetWifi(
+                status = o.optStringOrNull("status").orEmpty(),
+                msg = o.optStringOrNull("msg").orEmpty(),
+                nets = nets,
+            )
+        }.getOrNull()
+    }
+}
+
+/** Ket qua goi `GET /api/wifi`. */
+data class KetQuaOkBo(
+    val ok: Int = 0,
+    val msg: String = "",
+) {
+    val thanhCong: Boolean get() = ok == 1
+
+    companion object {
+        fun tuJson(raw: String): KetQuaOkBo? = runCatching {
+            val o = JSONObject(raw.trim())
+            KetQuaOkBo(
+                ok = o.optIntOrNull("ok") ?: 0,
+                msg = o.optStringOrNull("msg").orEmpty(),
+            )
+        }.getOrNull()
+    }
 }
 
 private fun JSONObject.optStringOrNull(key: String): String? =

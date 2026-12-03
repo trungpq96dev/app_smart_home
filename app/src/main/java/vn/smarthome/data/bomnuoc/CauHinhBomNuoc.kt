@@ -27,6 +27,7 @@ data class CauHinhBomNuoc(
     val brokerTls: Boolean = true,
     val brokerUser: String = "",
     val brokerPass: String = "",
+    val otaPassword: String = "",
 ) {
     val coLan: Boolean get() = espHost.isNotBlank()
     val coMqtt: Boolean get() = brokerHost.isNotBlank() && brokerPort in 1..65535
@@ -48,6 +49,7 @@ class CauHinhBomNuocStore(private val ctx: Context) {
         val BROKER_TLS = booleanPreferencesKey("bom_broker_tls")
         val BROKER_USER = stringPreferencesKey("bom_broker_user")
         val BROKER_PASS = stringPreferencesKey("bom_broker_pass")
+        val OTA_PASSWORD = stringPreferencesKey("bom_ota_password")
     }
 
     val cauHinh: Flow<CauHinhBomNuoc> = ctx.dsBomNuoc.data.map { p ->
@@ -59,6 +61,7 @@ class CauHinhBomNuocStore(private val ctx: Context) {
             brokerTls = p[Kho.BROKER_TLS] ?: true,
             brokerUser = p[Kho.BROKER_USER].orEmpty(),
             brokerPass = p[Kho.BROKER_PASS].orEmpty(),
+            otaPassword = p[Kho.OTA_PASSWORD].orEmpty(),
         )
     }
 
@@ -71,6 +74,7 @@ class CauHinhBomNuocStore(private val ctx: Context) {
             p[Kho.BROKER_TLS] = c.brokerTls
             p[Kho.BROKER_USER] = c.brokerUser.trim()
             p[Kho.BROKER_PASS] = c.brokerPass
+            p[Kho.OTA_PASSWORD] = c.otaPassword
         }
     }
 

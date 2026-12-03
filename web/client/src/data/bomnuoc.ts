@@ -6,6 +6,7 @@ export interface PublicBomNuocConfig {
   brokerTls: boolean;
   brokerUser: string;
   coMatKhau: boolean;
+  coOtaPassword: boolean;
 }
 
 export interface BomNuocConfigForm {
@@ -17,6 +18,8 @@ export interface BomNuocConfigForm {
   brokerUser: string;
   brokerPass?: string;
   xoaMatKhau?: boolean;
+  otaPassword?: string;
+  xoaOtaPassword?: boolean;
 }
 
 export interface CamBienNhiet {
@@ -84,9 +87,67 @@ export interface BomNuocState {
   useM: string | null;
   useT: number | null;
 
+  oledAuto: number | null;
+  oledSleep: number | null;
+  oledPage: number | null;
+
   temps: CamBienNhiet[] | null;
   io: ChanIo[] | null;
 }
+
+export interface CamBienHopDien {
+  aht: number | null;
+  bmp: number | null;
+  t: number | null;
+  h: number | null;
+  p: number | null;
+  tb: number | null;
+  nong: number | null;
+  am: number | null;
+}
+
+export interface ThongTinBoBom {
+  cpu: number | null;
+  vong: number | null;
+  chamMs: number | null;
+  mhz: number | null;
+  chip: string | null;
+  heapTong: number | null;
+  heapTrong: number | null;
+  heapMin: number | null;
+  heapKhoi: number | null;
+  flash: number | null;
+  app: number | null;
+  appMax: number | null;
+  nvsDung: number | null;
+  nvsTong: number | null;
+  up: number | null;
+  hop: CamBienHopDien | null;
+}
+
+export interface MangWifiQuet {
+  ssid: string;
+  rssi: number;
+}
+
+export interface BomWifiScanRes {
+  ok: boolean;
+  nets: MangWifiQuet[];
+  message: string;
+}
+
+export interface BomWifiActionRes {
+  ok: boolean;
+  message: string;
+}
+
+export const BOM_NUOC_TOPICS = {
+  STATE: 'bomnuoc/state',
+  STATUS: 'bomnuoc/status',
+  USAGE: 'bomnuoc/usage',
+  SYS: 'bomnuoc/sys',
+  CMD: 'bomnuoc/cmd',
+} as const;
 
 export type KenhBomNuoc = 'LAN' | 'MQTT' | 'KHONG';
 
@@ -121,6 +182,9 @@ export type BomNuocCmd =
   | { kind: 'coiTat' }
   | { kind: 'coiThu' }
   | { kind: 'protection'; dryCheck: number; minRest: number; maxRun: number; pulses: number; minFlow: number }
+  | { kind: 'oled'; auto: boolean; pageSec: number; sleepSec: number }
+  | { kind: 'cityPulses'; pulses: number }
+  | { kind: 'cityUsageClear' }
   | { kind: 'lvlSetEmpty' }
   | { kind: 'lvlSetFull' }
   | { kind: 'calReset' }
@@ -235,6 +299,38 @@ export function denPhuBat(s: BomNuocState): boolean {
 
 export function coDenPhu(s: BomNuocState): boolean {
   return s.den !== null;
+}
+
+export function coOled(s: BomNuocState): boolean {
+  return s.oledAuto !== null;
+}
+
+export function oledTuChuyenTrang(s: BomNuocState): boolean {
+  return s.oledAuto === 1;
+}
+
+export function cheDoPhatSongAp(s: BomNuocState): boolean {
+  return Boolean(s.ssid && s.ssid.includes('phat song'));
+}
+
+export function nguongImLangGiay(s: BomNuocState | null): number {
+  return (s?.hb ?? 5) * 3 + 10;
+}
+
+export function rssiNhanBom(rssi: number): string {
+  if (rssi >= -55) return 'Rất mạnh';
+  if (rssi >= -67) return 'Mạnh';
+  if (rssi >= -80) return 'Trung bình';
+  return 'Yếu';
+}
+
+export function hopDienQuaNong(hop: CamBienHopDien): boolean {
+  const temp = hop.t ?? hop.tb;
+  return temp !== null && hop.nong !== null && temp >= hop.nong;
+}
+
+export function hopDienQuaAm(hop: CamBienHopDien): boolean {
+  return hop.h !== null && hop.am !== null && hop.h >= hop.am;
 }
 
 export function coNhanhNuocMay(s: BomNuocState): boolean {
@@ -412,6 +508,26 @@ export function kiemTraBaoVe(
   }
   if (pulses === null || pulses === undefined || !Number.isFinite(pulses) || pulses < 5.0 || pulses > 10000.0) {
     return 'Hiệu chuẩn cảm biến phải từ 5 đến 10000 xung/lít';
+  }
+  return null;
+}
+
+export function kiemTraOled(
+  pageSec: number | null | undefined,
+  sleepSec: number | null | undefined,
+): string | null {
+  if (pageSec === null || pageSec === undefined || !Number.isInteger(pageSec) || pageSec < 1 || pageSec > 60) {
+    return 'Thời gian mỗi trang phải từ 1 đến 60 giây';
+  }
+  if (sleepSec === null || sleepSec === undefined || !Number.isInteger(sleepSec) || sleepSec < 0 || sleepSec > 3600) {
+    return 'Thời gian tắt màn phải từ 0 đến 3600 giây';
+  }
+  return null;
+}
+
+export function kiemTraCityPulses(pulses: number | null | undefined): string | null {
+  if (pulses === null || pulses === undefined || !Number.isFinite(pulses) || pulses < 5.0 || pulses > 10000.0) {
+    return 'Hiệu chuẩn cảm biến nước máy phải từ 5 đến 10000 xung/lít';
   }
   return null;
 }

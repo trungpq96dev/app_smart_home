@@ -108,9 +108,11 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
     val mucDungGiongNoi by vm.mucDungGiongNoi.collectAsStateWithLifecycle()
     val cauHinhBomNuoc by vm.cauHinhBomNuoc.collectAsStateWithLifecycle()
     val bomNuoc by vm.bomNuoc.collectAsStateWithLifecycle()
+    val thongTinBoBom by vm.thongTinBoBom.collectAsStateWithLifecycle()
     val luongNuocThang by vm.luongNuocThang.collectAsStateWithLifecycle()
     val ketNoiBom by vm.ketNoiBom.collectAsStateWithLifecycle()
     val kenhBom by vm.kenhBom.collectAsStateWithLifecycle()
+    val lanBomKhaDung by vm.lanBomKhaDung.collectAsStateWithLifecycle()
     val choBomNuoc by vm.choBomNuoc.collectAsStateWithLifecycle()
     val nhatKyBomNuoc by vm.nhatKyBomNuoc.collectAsStateWithLifecycle()
     val cauHinhBaoMat by vm.cauHinhBaoMat.collectAsStateWithLifecycle()
@@ -728,9 +730,11 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         onBack = { current = Dest.HOME.route },
                         onNotice = toast,
                         bomNuoc = bomNuoc,
+                        thongTinBoBom = thongTinBoBom,
                         luongNuocThang = luongNuocThang,
                         ketNoiBom = ketNoiBom,
                         kenhBom = kenhBom,
+                        lanBomKhaDung = lanBomKhaDung,
                         choBomNuoc = choBomNuoc,
                         cauHinhBom = cauHinhBomNuoc,
                         nhatKyBom = nhatKyBomNuoc,
@@ -768,11 +772,31 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         onTatCoiBom = vm::tatCoiBom,
                         onThuCoiBom = vm::thuCoiBom,
                         onLuuBaoVeBom = vm::luuBaoVeBom,
+                        onLuuOledBom = vm::luuOledBom,
+                        onLuuCityPulsesBom = vm::luuCityPulsesBom,
+                        onXoaNuocMayTrenBo = vm::xoaNuocMayTrenBo,
                         onGhiMocCanBom = vm::ghiMocCanBom,
                         onGhiMocDayBom = vm::ghiMocDayBom,
                         onDatLaiDemLuuLuong = vm::datLaiDemLuuLuong,
                         onXoaLichSuNuocTrenBo = vm::xoaLichSuNuocTrenBo,
                         onXoaNhatKyBomCucBo = vm::xoaNhatKyBomCucBo,
+                        onQuetWifiBo = vm::quetWifiBo,
+                        onLuuWifiBo = { ssid, pass, otaPw, onDone ->
+                            yeuCauXacNhan(
+                                "Lưu WiFi \"$ssid\" vào bo ESP32?",
+                                "Bo sẽ khởi động lại ngay sau khi lưu (mất kết nối khoảng 15 giây).",
+                                "Lưu & Khởi động lại",
+                                true,
+                            ) { vm.luuWifiBo(ssid, pass, otaPw, onDone) }
+                        },
+                        onQuenWifiBo = { otaPw, onDone ->
+                            yeuCauXacNhan(
+                                "Quên WiFi đã lưu trên bo ESP32?",
+                                "Bo sẽ khởi động lại và dùng mạng mặc định trong firmware hoặc tự phát AP MySmartHome.",
+                                "Quên WiFi",
+                                true,
+                            ) { vm.quenWifiBo(otaPw, onDone) }
+                        },
                         onLuuCauHinhBom = vm::luuCauHinhBomNuoc,
                         onYeuCauPinAdmin = yeuCauPinAdmin,
                     )

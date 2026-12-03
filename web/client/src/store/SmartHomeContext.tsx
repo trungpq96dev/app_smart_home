@@ -27,11 +27,14 @@ import {
   type BomNuocCmd,
   type BomNuocConfigForm,
   type BomNuocState,
+  type BomWifiActionRes,
+  type BomWifiScanRes,
   type KenhBomNuoc,
   type KetQuaLenhBomRes,
   type LuongNuocThang,
   type PublicBomNuocConfig,
   type SuKienBom,
+  type ThongTinBoBom,
   type TrangThaiKetNoiBom,
 } from '../data/bomnuoc.js';
 import {
@@ -339,6 +342,7 @@ function defaultPublicConfig(): PublicAppConfig {
       brokerTls: true,
       brokerUser: '',
       coMatKhau: false,
+      coOtaPassword: false,
     },
     telegram: {
       enabled: false,
@@ -492,9 +496,11 @@ interface SmartHomeContextValue {
 
   // AquaControl Pump System (bom_nuoc)
   bomNuoc: BomNuocState | null;
+  thongTinBoBom: ThongTinBoBom | null;
   luongNuocThang: LuongNuocThang[];
   ketNoiBom: TrangThaiKetNoiBom;
   kenhBom: KenhBomNuoc;
+  lanBomKhaDung: boolean;
   choBomNuoc: Record<string, boolean>;
   nhatKyBom: SuKienBom[];
   luuBomNuocConfig: (form: BomNuocConfigForm) => Promise<boolean>;
@@ -505,11 +511,17 @@ interface SmartHomeContextValue {
   tatCoiBom: () => Promise<void>;
   thuCoiBom: () => Promise<void>;
   luuBaoVeBom: (dry: number, rest: number, run: number, pulses: number, minFlow: number) => Promise<void>;
+  luuOledBom: (auto: boolean, pageSec: number, sleepSec: number) => Promise<void>;
+  luuCityPulsesBom: (pulses: number) => Promise<void>;
+  xoaNuocMayTrenBo: () => Promise<void>;
   ghiMocCanBom: () => Promise<void>;
   ghiMocDayBom: () => Promise<void>;
   datLaiDemLuuLuong: () => Promise<void>;
   xoaLichSuNuocTrenBo: () => Promise<void>;
   xoaNhatKyBomCucBo: () => Promise<void>;
+  quetWifiBo: () => Promise<BomWifiScanRes>;
+  luuWifiBo: (ssid: string, pass: string, otaPassword?: string) => Promise<BomWifiActionRes>;
+  quenWifiBo: (otaPassword?: string) => Promise<BomWifiActionRes>;
 
   // Voice Assistant
   voiceConfig: CauHinhGiongNoi;
@@ -693,9 +705,11 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
 
   // AquaControl Pump System (bom_nuoc)
   const [bomNuoc, setBomNuoc] = useState<BomNuocState | null>(null);
+  const [thongTinBoBom, setThongTinBoBom] = useState<ThongTinBoBom | null>(null);
   const [luongNuocThang, setLuongNuocThang] = useState<LuongNuocThang[]>([]);
   const [ketNoiBom, setKetNoiBom] = useState<TrangThaiKetNoiBom>({ state: 'chua_cau_hinh' });
   const [kenhBom, setKenhBom] = useState<KenhBomNuoc>('KHONG');
+  const [lanBomKhaDung, setLanBomKhaDung] = useState(false);
   const [wsPendingBom, setWsPendingBom] = useState<Record<string, boolean>>({});
   const [localPendingBom, setLocalPendingBom] = useState<Record<string, boolean>>({});
   const [nhatKyBom, setNhatKyBom] = useState<SuKienBom[]>([]);
@@ -1260,32 +1274,42 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
             | {
                 type: 'snapshot';
                 state: BomNuocState | null;
+                sys?: ThongTinBoBom | null;
                 usage: LuongNuocThang[];
                 link: TrangThaiKetNoiBom;
                 kenh: KenhBomNuoc;
+                lanAvailable?: boolean;
                 pending: string[];
                 log: SuKienBom[];
               }
             | { type: 'state'; state: BomNuocState | null }
+            | { type: 'sys'; sys: ThongTinBoBom | null }
             | { type: 'usage'; usage: LuongNuocThang[] }
-            | { type: 'link'; link: TrangThaiKetNoiBom; kenh: KenhBomNuoc }
+            | { type: 'link'; link: TrangThaiKetNoiBom; kenh: KenhBomNuoc; lanAvailable?: boolean }
             | { type: 'pending'; pending: string[] }
             | { type: 'log'; log: SuKienBom[] };
 
           if (msg.type === 'snapshot') {
             setBomNuoc(msg.state);
+            setThongTinBoBom(msg.sys ?? null);
             setLuongNuocThang(msg.usage ?? []);
             setKetNoiBom(msg.link);
             setKenhBom(msg.kenh);
+            setLanBomKhaDung(Boolean(msg.lanAvailable));
             setWsPendingBom(Object.fromEntries((msg.pending ?? []).map((k) => [k, true])));
             setNhatKyBom(msg.log ?? []);
           } else if (msg.type === 'state') {
             setBomNuoc(msg.state);
+          } else if (msg.type === 'sys') {
+            setThongTinBoBom(msg.sys ?? null);
           } else if (msg.type === 'usage') {
             setLuongNuocThang(msg.usage ?? []);
           } else if (msg.type === 'link') {
             setKetNoiBom(msg.link);
             setKenhBom(msg.kenh);
+            if (typeof msg.lanAvailable === 'boolean') {
+              setLanBomKhaDung(msg.lanAvailable);
+            }
           } else if (msg.type === 'pending') {
             setWsPendingBom(Object.fromEntries((msg.pending ?? []).map((k) => [k, true])));
           } else if (msg.type === 'log') {
@@ -3025,6 +3049,22 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     [guiLenhBom],
   );
 
+  const luuOledBom = useCallback(
+    (auto: boolean, pageSec: number, sleepSec: number) =>
+      guiLenhBom('oled', { kind: 'oled', auto, pageSec, sleepSec }),
+    [guiLenhBom],
+  );
+
+  const luuCityPulsesBom = useCallback(
+    (pulses: number) => guiLenhBom('cityPulses', { kind: 'cityPulses', pulses }),
+    [guiLenhBom],
+  );
+
+  const xoaNuocMayTrenBo = useCallback(
+    () => guiLenhBom('cityUsageClear', { kind: 'cityUsageClear' }),
+    [guiLenhBom],
+  );
+
   const ghiMocCanBom = useCallback(
     () => guiLenhBom('lvlSetEmpty', { kind: 'lvlSetEmpty' }),
     [guiLenhBom],
@@ -3043,6 +3083,68 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
   const xoaLichSuNuocTrenBo = useCallback(
     () => guiLenhBom('usageClear', { kind: 'usageClear' }),
     [guiLenhBom],
+  );
+
+  const quetWifiBo = useCallback(async (): Promise<BomWifiScanRes> => {
+    try {
+      const resp = await fetch('/api/bomnuoc/wifi/scan', { method: 'POST' });
+      const data = (await resp.json()) as BomWifiScanRes;
+      return data;
+    } catch {
+      return { ok: false, nets: [], message: 'Không gọi được Gateway để quét WiFi bo.' };
+    }
+  }, []);
+
+  const luuWifiBo = useCallback(
+    async (ssid: string, pass: string, otaPassword?: string): Promise<BomWifiActionRes> => {
+      try {
+        const resp = await fetch('/api/bomnuoc/wifi/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+          body: JSON.stringify({ ssid, pass, otaPassword }),
+        });
+        if (resp.status === 401) {
+          handleAdminUnauthorized('Đổi WiFi cho bo ESP32', () => {
+            void luuWifiBo(ssid, pass, otaPassword);
+          });
+          return { ok: false, message: 'Cần xác thực mã PIN Kỹ thuật.' };
+        }
+        const data = (await resp.json()) as BomWifiActionRes;
+        showToast(data.message, data.ok ? 'success' : 'warning');
+        return data;
+      } catch {
+        const msg = 'Không gọi được Gateway để lưu WiFi cho bo.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+    },
+    [adminHeaders, handleAdminUnauthorized, showToast],
+  );
+
+  const quenWifiBo = useCallback(
+    async (otaPassword?: string): Promise<BomWifiActionRes> => {
+      try {
+        const resp = await fetch('/api/bomnuoc/wifi/forget', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+          body: JSON.stringify({ otaPassword }),
+        });
+        if (resp.status === 401) {
+          handleAdminUnauthorized('Quên WiFi đã lưu trên bo ESP32', () => {
+            void quenWifiBo(otaPassword);
+          });
+          return { ok: false, message: 'Cần xác thực mã PIN Kỹ thuật.' };
+        }
+        const data = (await resp.json()) as BomWifiActionRes;
+        showToast(data.message, data.ok ? 'success' : 'warning');
+        return data;
+      } catch {
+        const msg = 'Không gọi được Gateway để quên WiFi trên bo.';
+        showToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+    },
+    [adminHeaders, handleAdminUnauthorized, showToast],
   );
 
   const xoaNhatKyBomCucBo = useCallback(async () => {
@@ -3748,9 +3850,11 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     luuWeatherConfig,
     luuAquaControlUrl,
     bomNuoc,
+    thongTinBoBom,
     luongNuocThang,
     ketNoiBom,
     kenhBom,
+    lanBomKhaDung,
     choBomNuoc,
     nhatKyBom,
     luuBomNuocConfig,
@@ -3761,11 +3865,17 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     tatCoiBom,
     thuCoiBom,
     luuBaoVeBom,
+    luuOledBom,
+    luuCityPulsesBom,
+    xoaNuocMayTrenBo,
     ghiMocCanBom,
     ghiMocDayBom,
     datLaiDemLuuLuong,
     xoaLichSuNuocTrenBo,
     xoaNhatKyBomCucBo,
+    quetWifiBo,
+    luuWifiBo,
+    quenWifiBo,
     voiceConfig,
     voiceUsage,
     phienGiongNoi,

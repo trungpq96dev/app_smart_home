@@ -74,6 +74,19 @@ class QuanLyBomNuoc(
 
         fun ganBang(a: Double?, b: Double, saiSo: Double): Boolean =
             a != null && abs(a - b) < saiSo
+
+        fun kiemTraOled(pageSec: Int?, sleepSec: Int?): String? = when {
+            pageSec == null || pageSec !in 1..60 ->
+                "Thời gian mỗi trang phải từ 1 đến 60 giây"
+            sleepSec == null || sleepSec !in 0..3600 ->
+                "Thời gian tắt màn phải từ 0 đến 3600 giây"
+            else -> null
+        }
+
+        fun kiemTraCityPulses(pulses: Double?): String? =
+            if (pulses == null || pulses < 5.0 || pulses > 10000.0) {
+                "Hiệu chuẩn cảm biến nước máy phải từ 5 đến 10000 xung/lít"
+            } else null
     }
 
     private var mqtt: MqttBomNuoc? = null
@@ -85,6 +98,9 @@ class QuanLyBomNuoc(
     private val _state = MutableStateFlow<BomNuocState?>(null)
     val state: StateFlow<BomNuocState?> = _state.asStateFlow()
 
+    private val _sys = MutableStateFlow<ThongTinBoBom?>(null)
+    val sys: StateFlow<ThongTinBoBom?> = _sys.asStateFlow()
+
     private val _usage = MutableStateFlow<List<LuongNuocThang>>(emptyList())
     val usage: StateFlow<List<LuongNuocThang>> = _usage.asStateFlow()
 
@@ -93,6 +109,9 @@ class QuanLyBomNuoc(
 
     private val _kenh = MutableStateFlow(KenhBomNuoc.KHONG)
     val kenh: StateFlow<KenhBomNuoc> = _kenh.asStateFlow()
+
+    private val _lanKhaDung = MutableStateFlow(false)
+    val lanKhaDung: StateFlow<Boolean> = _lanKhaDung.asStateFlow()
 
     private val _choLenh = MutableStateFlow<Set<String>>(emptySet())
     val choLenh: StateFlow<Set<String>> = _choLenh.asStateFlow()
@@ -108,9 +127,11 @@ class QuanLyBomNuoc(
         ngat()
         if (!config.daCauHinh) {
             _state.value = null
+            _sys.value = null
             _usage.value = emptyList()
             _link.value = TrangThaiKetNoiBom.ChuaCauHinh
             _kenh.value = KenhBomNuoc.KHONG
+            _lanKhaDung.value = false
             return
         }
 
@@ -122,6 +143,9 @@ class QuanLyBomNuoc(
                 }
             }.also { t ->
                 t.batDau()
+                jobs += scope.launch {
+                    t.sys.collect { if (it != null && _kenh.value != KenhBomNuoc.LAN) _sys.value = it }
+                }
                 jobs += scope.launch {
                     t.usage.collect { if (it != null && _kenh.value != KenhBomNuoc.LAN) _usage.value = it }
                 }
@@ -141,15 +165,22 @@ class QuanLyBomNuoc(
             }.also { t ->
                 t.batDau()
                 jobs += scope.launch {
+                    t.sys.collect { if (it != null && httpOwns()) _sys.value = it }
+                }
+                jobs += scope.launch {
                     t.usage.collect { if (it != null && httpOwns()) _usage.value = it }
                 }
                 jobs += scope.launch {
-                    t.link.collect { if (httpOwns()) _link.value = it }
+                    t.link.collect {
+                        _lanKhaDung.value = it is TrangThaiKetNoiBom.TrucTiep
+                        if (httpOwns()) _link.value = it
+                    }
                 }
             }
             jobs += scope.launch { theoDoiLan(config) }
         } else {
             _kenh.value = KenhBomNuoc.MQTT
+            _lanKhaDung.value = false
         }
     }
 
@@ -160,6 +191,7 @@ class QuanLyBomNuoc(
         http?.dung(); http = null
         _kenh.value = KenhBomNuoc.KHONG
         _link.value = TrangThaiKetNoiBom.ChuaCauHinh
+        _lanKhaDung.value = false
     }
 
     private suspend fun theoDoiLan(config: CauHinhBomNuoc) {
@@ -188,6 +220,7 @@ class QuanLyBomNuoc(
                     _state.value = s
                     stateSeq.update { n -> n + 1 }
                 }
+                it.sys.value?.let { sy -> _sys.value = sy }
                 it.usage.value?.let { u -> _usage.value = u }
             }
 
@@ -197,10 +230,65 @@ class QuanLyBomNuoc(
                     _state.value = s
                     stateSeq.update { n -> n + 1 }
                 }
+                it.sys.value?.let { sy -> _sys.value = sy }
                 it.usage.value?.let { u -> _usage.value = u }
             }
 
             KenhBomNuoc.KHONG -> _link.value = TrangThaiKetNoiBom.ChuaCauHinh
+        }
+    }
+
+    suspend fun quetWifi(onTrangThai: (String) -> Unit): Result<List<MangWifiQuet>> {
+        val h = http ?: return Result.failure(IllegalStateException("Chưa cấu hình địa chỉ bo trong LAN."))
+        h.tamDungPoll()
+        try {
+            var retried = false
+            for (tries in 0 until 20) {
+                val res = h.quetWifiMotLan()
+                val r = res.getOrNull()
+                when {
+                    r == null -> return Result.failure(
+                        res.exceptionOrNull() ?: IllegalStateException("Không gọi được bo trong LAN.")
+                    )
+                    r.hoanTat -> return Result.success(r.nets)
+                    r.coLoi -> {
+                        if (!retried) {
+                            retried = true
+                            onTrangThai("Quét bị ngắt, đang thử lại…")
+                            delay(1_500L)
+                        } else {
+                            return Result.failure(IllegalStateException(r.msg.ifBlank { "Bo báo lỗi khi quét WiFi." }))
+                        }
+                    }
+                    else -> {
+                        onTrangThai("Đang dò các mạng xung quanh…")
+                        delay(1_200L)
+                    }
+                }
+            }
+            return Result.failure(IllegalStateException("Dò lâu bất thường, bấm Quét mạng để thử lại."))
+        } finally {
+            h.tiepTucPoll()
+        }
+    }
+
+    suspend fun luuWifiBo(ssid: String, pass: String, otaPassword: String): Result<KetQuaOkBo> {
+        val h = http ?: return Result.failure(IllegalStateException("Chưa có kết nối LAN tới bo."))
+        h.tamDungPoll()
+        return try {
+            h.luuWifi(ssid, pass, otaPassword)
+        } finally {
+            h.tiepTucPoll()
+        }
+    }
+
+    suspend fun quenWifiBo(otaPassword: String): Result<KetQuaOkBo> {
+        val h = http ?: return Result.failure(IllegalStateException("Chưa có kết nối LAN tới bo."))
+        h.tamDungPoll()
+        return try {
+            h.quenWifi(otaPassword)
+        } finally {
+            h.tiepTucPoll()
         }
     }
 

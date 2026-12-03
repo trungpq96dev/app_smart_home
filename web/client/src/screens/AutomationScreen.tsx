@@ -4,17 +4,24 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  Cloud,
+  Cpu,
   Droplets,
+  Edit3,
   ExternalLink,
   FileText,
   Gauge,
   Info,
   Lock,
   LockOpen,
+  Monitor,
   Moon,
+  Network,
   Play,
   Power,
   Radio,
+  RefreshCw,
+  Router,
   Ruler,
   Save,
   Settings,
@@ -25,10 +32,12 @@ import {
   Sun,
   Thermometer,
   Timer,
+  Trash2,
   Volume2,
   VolumeOff,
   Waves,
   Wifi,
+  WifiOff,
   Zap,
 } from 'lucide-react';
 import {
@@ -51,15 +60,19 @@ import {
 } from '../components/Common.js';
 import { SwitchToggle } from '../components/Tiles.js';
 import {
+  BOM_NUOC_TOPICS,
   bomApDangChay,
   bomApDangKhoa,
   bomChinhDangChay,
   bomTrucTuyen,
   bonDay,
+  camBienNhietGiaTri,
   catSoThapPhan,
+  cheDoPhatSongAp,
   coDenPhu,
   coLoiBom,
   coNhanhNuocMay,
+  coOled,
   coTheDieuKhienBom,
   coiDangKeu,
   daCauHinhBom,
@@ -67,10 +80,15 @@ import {
   denPhuBat,
   dinhDangThoiGianChay,
   DUNG_TICH_BON_LIT,
+  hopDienQuaAm,
+  hopDienQuaNong,
   kiemTraBaoVe,
+  kiemTraCityPulses,
+  kiemTraOled,
   laThangChuaRo,
   mucNuocLit,
   mucNuocPhanTram,
+  nguongImLangGiay,
   nhanCheDoBon,
   nhanKetNoiBom,
   nhietDoBomAp,
@@ -78,16 +96,24 @@ import {
   nhietDoNuoc,
   NHOM_NHAT_KY_LIST,
   nuocMayDangChay,
+  oledTuChuyenTrang,
   phanTichLoiBomNuoc,
+  rssiNhanBom,
   wifiRssi,
   type BomNuocState,
+  type BomWifiScanRes,
+  type KenhBomNuoc,
+  type MangWifiQuet,
   type NhomNhatKy,
+  type PublicBomNuocConfig,
   type SuKienBom,
+  type ThongTinBoBom,
+  type TrangThaiKetNoiBom,
 } from '../data/bomnuoc.js';
 import { useSmartHome } from '../store/SmartHomeContext.js';
 import { SH, tint } from '../theme/colors.js';
 
-type AutoTab = 'pump' | 'protection' | 'log' | 'scenarios';
+type AutoTab = 'pump' | 'protection' | 'log' | 'network' | 'system' | 'scenarios';
 
 function fmtLogTime(ms: number): string {
   const d = new Date(ms);
@@ -102,9 +128,11 @@ export function AutomationScreen() {
   const {
     config,
     bomNuoc,
+    thongTinBoBom,
     luongNuocThang,
     ketNoiBom,
     kenhBom,
+    lanBomKhaDung,
     choBomNuoc,
     nhatKyBom,
     luuBomNuocConfig,
@@ -115,12 +143,19 @@ export function AutomationScreen() {
     tatCoiBom,
     thuCoiBom,
     luuBaoVeBom,
+    luuOledBom,
+    luuCityPulsesBom,
+    xoaNuocMayTrenBo,
     ghiMocCanBom,
     ghiMocDayBom,
     datLaiDemLuuLuong,
     xoaLichSuNuocTrenBo,
     xoaNhatKyBomCucBo,
+    quetWifiBo,
+    luuWifiBo,
+    quenWifiBo,
     requireAdminPin,
+    requireConfirm,
     adminLockEnabled,
     adminUnlocked,
     showToast,
@@ -150,6 +185,8 @@ export function AutomationScreen() {
           <ChoiceChip label="Bơm nước" selected={tab === 'pump'} color={SH.Cyan} onClick={() => setTab('pump')} />
           <ChoiceChip label="Bảo vệ" selected={tab === 'protection'} color={SH.Orange} onClick={() => setTab('protection')} />
           <ChoiceChip label="Nhật ký" selected={tab === 'log'} color={SH.Blue} onClick={() => setTab('log')} />
+          <ChoiceChip label="Mạng bo" selected={tab === 'network'} color={SH.Green} onClick={() => setTab('network')} />
+          <ChoiceChip label="Bo ESP32" selected={tab === 'system'} color={SH.Purple} onClick={() => setTab('system')} />
           <ChoiceChip label="Kịch bản" selected={tab === 'scenarios'} color={SH.Teal} onClick={() => setTab('scenarios')} />
         </div>
 
@@ -194,6 +231,15 @@ export function AutomationScreen() {
           onLuuBaoVeBom={(d, r, m, p, f) =>
             requireAdminPin('Lưu ngưỡng bảo vệ bơm', () => void luuBaoVeBom(d, r, m, p, f))
           }
+          onLuuOledBom={(auto, pageSec, sleepSec) =>
+            requireAdminPin('Lưu cấu hình màn hình OLED bo bơm', () => void luuOledBom(auto, pageSec, sleepSec))
+          }
+          onLuuCityPulsesBom={(p) =>
+            requireAdminPin('Lưu hiệu chuẩn cảm biến nước máy', () => void luuCityPulsesBom(p))
+          }
+          onXoaNuocMayTrenBo={() =>
+            requireAdminPin('Xóa thống kê nước máy trên bo', () => void xoaNuocMayTrenBo())
+          }
           onGhiMocCan={() =>
             requireAdminPin('Hiệu chuẩn mốc CẠN mức nước', () => void ghiMocCanBom())
           }
@@ -220,6 +266,68 @@ export function AutomationScreen() {
           onXoaLichSuBo={() =>
             requireAdminPin('Xóa lịch sử lượng nước trên bo', () => void xoaLichSuNuocTrenBo())
           }
+        />
+      )}
+
+      {tab === 'network' && (
+        <TabMangBo
+          bomNuoc={bomNuoc}
+          ketNoiBom={ketNoiBom}
+          kenhBom={kenhBom}
+          lanKhaDung={lanBomKhaDung}
+          config={config.bomNuoc}
+          onOpenConfig={() => requireAdminPin('Cấu hình kết nối bo bơm nước', () => setConfigModalOpen(true))}
+          onQuetWifi={quetWifiBo}
+          onLuuWifi={(ssid, pass, otaPw, onStart, onDone) => {
+            requireAdminPin('Đổi WiFi cho bo ESP32', () => {
+              requireConfirm(
+                {
+                  title: `Lưu WiFi "${ssid}" vào bo ESP32?`,
+                  message: 'Bo sẽ khởi động lại ngay sau khi lưu (mất kết nối khoảng 15 giây).',
+                  confirmLabel: 'Lưu & Khởi động lại',
+                  danger: true,
+                },
+                async () => {
+                  onStart();
+                  try {
+                    await luuWifiBo(ssid, pass, otaPw);
+                  } finally {
+                    onDone();
+                  }
+                },
+              );
+            });
+          }}
+          onQuenWifi={(otaPw, onStart, onDone) => {
+            requireAdminPin('Quên WiFi đã lưu trên bo ESP32', () => {
+              requireConfirm(
+                {
+                  title: 'Quên WiFi đã lưu trên bo ESP32?',
+                  message: 'Bo sẽ khởi động lại và dùng mạng mặc định trong firmware hoặc tự phát AP MySmartHome.',
+                  confirmLabel: 'Quên WiFi',
+                  danger: true,
+                },
+                async () => {
+                  onStart();
+                  try {
+                    await quenWifiBo(otaPw);
+                  } finally {
+                    onDone();
+                  }
+                },
+              );
+            });
+          }}
+          onShowToast={showToast}
+        />
+      )}
+
+      {tab === 'system' && (
+        <TabHeThongBo
+          bomNuoc={bomNuoc}
+          sys={thongTinBoBom}
+          config={config.bomNuoc}
+          onOpenConfig={() => requireAdminPin('Cấu hình kết nối bo bơm nước', () => setConfigModalOpen(true))}
         />
       )}
 
@@ -524,6 +632,15 @@ function TabBomNuoc({
                     accent={SH.Orange}
                     reason={nhietBon === null ? 'không có cảm biến' : undefined}
                   />
+                  {nhietAp !== null && (
+                    <MetricRow
+                      icon={<Zap size={13} />}
+                      label="Nhiệt độ bơm áp"
+                      value={nhietAp.toFixed(1)}
+                      unit="°C"
+                      accent={SH.Orange}
+                    />
+                  )}
                   <MetricRow
                     icon={<Droplets size={13} />}
                     label="Nước tháng này"
@@ -759,6 +876,9 @@ function TabBaoVeHieuChuan({
   canControl,
   choBomNuoc,
   onLuuBaoVeBom,
+  onLuuOledBom,
+  onLuuCityPulsesBom,
+  onXoaNuocMayTrenBo,
   onGhiMocCan,
   onGhiMocDay,
   onDatLaiDemLuuLuong,
@@ -769,6 +889,9 @@ function TabBaoVeHieuChuan({
   canControl: boolean;
   choBomNuoc: Record<string, boolean>;
   onLuuBaoVeBom: (dry: number, rest: number, run: number, pulses: number, minFlow: number) => void;
+  onLuuOledBom: (auto: boolean, pageSec: number, sleepSec: number) => void;
+  onLuuCityPulsesBom: (pulses: number) => void;
+  onXoaNuocMayTrenBo: () => void;
   onGhiMocCan: () => void;
   onGhiMocDay: () => void;
   onDatLaiDemLuuLuong: () => void;
@@ -783,6 +906,18 @@ function TabBaoVeHieuChuan({
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // OLED state
+  const [oledAuto, setOledAuto] = useState(true);
+  const [oledPage, setOledPage] = useState('');
+  const [oledSleep, setOledSleep] = useState('');
+  const [oledDirty, setOledDirty] = useState(false);
+  const [oledError, setOledError] = useState<string | null>(null);
+
+  // City line pulses
+  const [cityPulses, setCityPulses] = useState('');
+  const [cityDirty, setCityDirty] = useState(false);
+  const [cityError, setCityError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!dirty && bomNuoc) {
       setDry(bomNuoc.dryCheck !== null ? String(bomNuoc.dryCheck) : '');
@@ -793,6 +928,20 @@ function TabBaoVeHieuChuan({
     }
   }, [dirty, bomNuoc]);
 
+  useEffect(() => {
+    if (!oledDirty && bomNuoc && coOled(bomNuoc)) {
+      setOledAuto(oledTuChuyenTrang(bomNuoc));
+      setOledPage(bomNuoc.oledPage !== null ? String(bomNuoc.oledPage) : '');
+      setOledSleep(bomNuoc.oledSleep !== null ? String(bomNuoc.oledSleep) : '');
+    }
+  }, [oledDirty, bomNuoc]);
+
+  useEffect(() => {
+    if (!cityDirty && bomNuoc && coNhanhNuocMay(bomNuoc)) {
+      setCityPulses(bomNuoc.cityPulses !== null ? catSoThapPhan(bomNuoc.cityPulses) : '');
+    }
+  }, [cityDirty, bomNuoc]);
+
   const inputCls =
     'w-full rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-xs text-[#E6EDF7] outline-none focus:border-[#4F8BFF] font-mono-num';
   const buzzer = bomNuoc ? coiDangKeu(bomNuoc) : null;
@@ -800,105 +949,228 @@ function TabBaoVeHieuChuan({
 
   return (
     <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-stretch">
-      <SmartCard className="flex flex-col justify-between gap-3 p-3.5 lg:overflow-y-auto">
-        <div className="space-y-2.5">
+      <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
+        <SmartCard className="flex flex-col justify-between gap-3 p-3.5">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <IconBadge color={SH.Orange} size={28}>
+                <Shield size={15} />
+              </IconBadge>
+              <span className="text-xs font-bold text-[#F1F5F9]">Ngưỡng bảo vệ bơm</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Kiểm tra chạy khô (giây)</label>
+                <input
+                  type="number"
+                  value={dry}
+                  onChange={(e) => { setDry(e.target.value); setDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Ngưỡng chạy khô (L/phút)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={minFlow}
+                  onChange={(e) => { setMinFlow(e.target.value); setDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Thời gian chạy tối đa (phút)</label>
+                <input
+                  type="number"
+                  value={maxRun}
+                  onChange={(e) => { setMaxRun(e.target.value); setDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Thời gian nghỉ tối thiểu (phút)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={minRest}
+                  onChange={(e) => { setMinRest(e.target.value); setDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[#94A3B8] mb-1">Hiệu chuẩn lưu lượng (xung/lít)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={pulses}
+                  onChange={(e) => { setPulses(e.target.value); setDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {error && <p className="text-xs text-[#EF4444]">{error}</p>}
+          </div>
+
+          <div className="space-y-2">
+            <FlatButton
+              color={SH.Blue}
+              variant="solid"
+              className="w-full"
+              disabled={!canControl || Boolean(choBomNuoc.protection)}
+              title={offlineTitle}
+              onClick={() => {
+                const d = Number.parseInt(dry.trim(), 10);
+                const f = Number.parseFloat(minFlow.trim().replace(',', '.'));
+                const m = Number.parseInt(maxRun.trim(), 10);
+                const r = Number.parseFloat(minRest.trim().replace(',', '.'));
+                const p = Number.parseFloat(pulses.trim().replace(',', '.'));
+                const dVal = Number.isNaN(d) ? null : d;
+                const mVal = Number.isNaN(m) ? null : m;
+                const fVal = Number.isFinite(f) ? f : null;
+                const rVal = Number.isFinite(r) ? r : null;
+                const pVal = Number.isFinite(p) ? p : null;
+
+                const msg = kiemTraBaoVe(dVal, fVal, mVal, rVal, pVal);
+                setError(msg);
+                if (!msg && dVal !== null && rVal !== null && mVal !== null && pVal !== null && fVal !== null) {
+                  setDirty(false);
+                  onLuuBaoVeBom(dVal, rVal, mVal, pVal, fVal);
+                }
+              }}
+            >
+              <Save size={14} />
+              <span>{choBomNuoc.protection ? 'Đang gửi…' : 'Lưu cài đặt bảo vệ'}</span>
+            </FlatButton>
+
+            <p className="text-[11px] text-[#64748B]">
+              Bo tự cắt bơm khi nhiệt độ bơm đạt 70 °C (ngưỡng cố định trong firmware).
+            </p>
+          </div>
+        </SmartCard>
+
+        {bomNuoc && coOled(bomNuoc) && (
+          <SmartCard className="p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <IconBadge color={SH.Blue} size={26}>
+                <Monitor size={14} />
+              </IconBadge>
+              <span className="text-xs font-bold text-[#F1F5F9]">Màn hình OLED trên bo</span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-xs">
+              <div>
+                <div className="font-semibold text-[#E6EDF7]">Tự chuyển trang</div>
+                <div className="text-[11px] text-[#64748B]">Lần lượt hiện các trang thông tin</div>
+              </div>
+              <SwitchToggle
+                checked={oledAuto}
+                disabled={!canControl}
+                onChange={() => { setOledAuto((v) => !v); setOledDirty(true); }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Thời gian mỗi trang (giây)</label>
+                <input
+                  type="number"
+                  value={oledPage}
+                  onChange={(e) => { setOledPage(e.target.value); setOledDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Tắt màn sau (giây, 0 = sáng mãi)</label>
+                <input
+                  type="number"
+                  value={oledSleep}
+                  onChange={(e) => { setOledSleep(e.target.value); setOledDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {oledError && <p className="text-xs text-[#EF4444]">{oledError}</p>}
+
+            <FlatButton
+              color={SH.Blue}
+              variant="solid"
+              className="w-full"
+              disabled={!canControl || Boolean(choBomNuoc.oled)}
+              title={offlineTitle}
+              onClick={() => {
+                const t = Number.parseInt(oledPage.trim(), 10);
+                const g = Number.parseInt(oledSleep.trim(), 10);
+                const msg = kiemTraOled(Number.isNaN(t) ? null : t, Number.isNaN(g) ? null : g);
+                setOledError(msg);
+                if (!msg) {
+                  setOledDirty(false);
+                  onLuuOledBom(oledAuto, t, g);
+                }
+              }}
+            >
+              <Save size={14} />
+              <span>{choBomNuoc.oled ? 'Đang lưu…' : 'Lưu cài đặt OLED'}</span>
+            </FlatButton>
+          </SmartCard>
+        )}
+
+        <SmartCard className="p-3.5 space-y-2">
           <div className="flex items-center gap-2">
-            <IconBadge color={SH.Orange} size={28}>
-              <Shield size={15} />
+            <IconBadge color={SH.Cyan} size={26}>
+              <Thermometer size={14} />
             </IconBadge>
-            <span className="text-xs font-bold text-[#F1F5F9]">Ngưỡng bảo vệ bơm</span>
+            <span className="text-xs font-bold text-[#F1F5F9]">Cảm biến & chân IO</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <div>
-              <label className="block text-[#94A3B8] mb-1">Kiểm tra chạy khô (giây)</label>
-              <input
-                type="number"
-                value={dry}
-                onChange={(e) => { setDry(e.target.value); setDirty(true); }}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-[#94A3B8] mb-1">Ngưỡng chạy khô (L/phút)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={minFlow}
-                onChange={(e) => { setMinFlow(e.target.value); setDirty(true); }}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-[#94A3B8] mb-1">Thời gian chạy tối đa (phút)</label>
-              <input
-                type="number"
-                value={maxRun}
-                onChange={(e) => { setMaxRun(e.target.value); setDirty(true); }}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-[#94A3B8] mb-1">Thời gian nghỉ tối thiểu (phút)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={minRest}
-                onChange={(e) => { setMinRest(e.target.value); setDirty(true); }}
-                className={inputCls}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[#94A3B8] mb-1">Hiệu chuẩn lưu lượng (xung/lít)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={pulses}
-                onChange={(e) => { setPulses(e.target.value); setDirty(true); }}
-                className={inputCls}
-              />
-            </div>
-          </div>
+          {!bomNuoc ? (
+            <p className="text-xs text-[#64748B]">Đang chờ số liệu từ bo…</p>
+          ) : (
+            <div className="space-y-2">
+              {bomNuoc.temps && bomNuoc.temps.length > 0 && (
+                <div className="space-y-1">
+                  {bomNuoc.temps.map((t, idx) => {
+                    const val = camBienNhietGiaTri(t);
+                    return (
+                      <MetricRow
+                        key={`${t.ten}-${idx}`}
+                        icon={<Thermometer size={13} />}
+                        label={t.ten || `Cảm biến nhiệt #${idx + 1}`}
+                        value={val !== null ? val.toFixed(1) : null}
+                        unit="°C"
+                        accent={SH.Cyan}
+                        reason={val === null ? 'mất kết nối' : undefined}
+                      />
+                    );
+                  })}
+                </div>
+              )}
 
-          {error && <p className="text-xs text-[#EF4444]">{error}</p>}
-        </div>
-
-        <div className="space-y-2">
-          <FlatButton
-            color={SH.Blue}
-            variant="solid"
-            className="w-full"
-            disabled={!canControl || Boolean(choBomNuoc.protection)}
-            title={offlineTitle}
-            onClick={() => {
-              const d = Number.parseInt(dry.trim(), 10);
-              const f = Number.parseFloat(minFlow.trim().replace(',', '.'));
-              const m = Number.parseInt(maxRun.trim(), 10);
-              const r = Number.parseFloat(minRest.trim().replace(',', '.'));
-              const p = Number.parseFloat(pulses.trim().replace(',', '.'));
-              const dVal = Number.isNaN(d) ? null : d;
-              const mVal = Number.isNaN(m) ? null : m;
-              const fVal = Number.isFinite(f) ? f : null;
-              const rVal = Number.isFinite(r) ? r : null;
-              const pVal = Number.isFinite(p) ? p : null;
-
-              const msg = kiemTraBaoVe(dVal, fVal, mVal, rVal, pVal);
-              setError(msg);
-              if (!msg && dVal !== null && rVal !== null && mVal !== null && pVal !== null && fVal !== null) {
-                setDirty(false);
-                onLuuBaoVeBom(dVal, rVal, mVal, pVal, fVal);
-              }
-            }}
-          >
-            <Save size={14} />
-            <span>{choBomNuoc.protection ? 'Đang gửi…' : 'Lưu cài đặt bảo vệ'}</span>
-          </FlatButton>
-
-          <p className="text-[11px] text-[#64748B]">
-            Bo tự cắt bơm khi nhiệt độ bơm đạt 70 °C (ngưỡng cố định trong firmware).
-          </p>
-        </div>
-      </SmartCard>
+              {bomNuoc.io && bomNuoc.io.length > 0 && (
+                <div className="pt-1 border-t border-[#253459] space-y-1">
+                  <div className="text-[11px] font-semibold text-[#94A3B8]">Trạng thái chân GPIO</div>
+                  {bomNuoc.io.map((pin, idx) => (
+                    <div
+                      key={`${pin.gpio}-${idx}`}
+                      className="flex items-center justify-between text-[11px] py-0.5"
+                    >
+                      <span className="text-[#CBD5E1] truncate">{pin.ten || 'Chân GPIO'}</span>
+                      <div className="flex items-center gap-2 shrink-0 font-mono-num">
+                        <span className="text-[#64748B]">GPIO {pin.gpio}</span>
+                        <span style={{ color: pin.muc === 1 ? SH.Green : SH.TextOff }} className="font-bold">
+                          {pin.muc === 1 ? 'bật' : 'tắt'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </SmartCard>
+      </div>
 
       <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
         <SmartCard className="p-3.5 space-y-2">
@@ -970,6 +1242,48 @@ function TabBaoVeHieuChuan({
             <SlidersHorizontal size={14} />
             <span>{choBomNuoc.calReset ? 'Đang gửi…' : 'Đặt lại bộ đếm'}</span>
           </FlatButton>
+
+          {bomNuoc && coNhanhNuocMay(bomNuoc) && (
+            <div className="pt-2 border-t border-[#253459] space-y-2 text-xs">
+              <div>
+                <label className="block text-[#94A3B8] mb-1">Xung cảm biến nước máy (xung/lít)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={cityPulses}
+                  onChange={(e) => { setCityPulses(e.target.value); setCityDirty(true); }}
+                  className={inputCls}
+                />
+              </div>
+              {cityError && <p className="text-xs text-[#EF4444]">{cityError}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FlatButton
+                  color={SH.Blue}
+                  variant="solid"
+                  disabled={!canControl || Boolean(choBomNuoc.cityPulses)}
+                  title={offlineTitle}
+                  onClick={() => {
+                    const p = Number.parseFloat(cityPulses.trim().replace(',', '.'));
+                    const msg = kiemTraCityPulses(Number.isFinite(p) ? p : null);
+                    setCityError(msg);
+                    if (!msg) {
+                      setCityDirty(false);
+                      onLuuCityPulsesBom(p);
+                    }
+                  }}
+                >
+                  <Save size={14} />
+                  <span>{choBomNuoc.cityPulses ? 'Đang lưu…' : 'Lưu xung nước máy'}</span>
+                </FlatButton>
+                <NutXacNhanHaiBuoc
+                  nhanThuong="Xoá thống kê nước máy"
+                  nhanXacNhan="Bấm lần nữa để xoá"
+                  disabled={!canControl || Boolean(choBomNuoc.cityUsageClear)}
+                  onXacNhan={onXoaNuocMayTrenBo}
+                />
+              </div>
+            </div>
+          )}
         </SmartCard>
 
         <SmartCard className="p-3.5 space-y-2">
@@ -1186,6 +1500,632 @@ function TabNhatKyNuoc({
 
 // =====================================================================
 //  TAB 3: KICH BAN TU DONG HOA & LIEN KET AQUACONTROL
+// =====================================================================
+
+// =====================================================================
+//  TAB 3: MANG BO ESP32 (WIFI QUET/LUU/QUEN + MQTT & TOPICS)
+// =====================================================================
+
+function TabMangBo({
+  bomNuoc,
+  ketNoiBom,
+  kenhBom,
+  lanKhaDung,
+  config,
+  onOpenConfig,
+  onQuetWifi,
+  onLuuWifi,
+  onQuenWifi,
+  onShowToast,
+}: {
+  bomNuoc: BomNuocState | null;
+  ketNoiBom: TrangThaiKetNoiBom;
+  kenhBom: KenhBomNuoc;
+  lanKhaDung: boolean;
+  config: PublicBomNuocConfig;
+  onOpenConfig: () => void;
+  onQuetWifi: () => Promise<BomWifiScanRes>;
+  onLuuWifi: (
+    ssid: string,
+    pass: string,
+    otaPassword: string | undefined,
+    onStart: () => void,
+    onDone: () => void,
+  ) => void;
+  onQuenWifi: (
+    otaPassword: string | undefined,
+    onStart: () => void,
+    onDone: () => void,
+  ) => void;
+  onShowToast: (msg: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
+}) {
+  const [nets, setNets] = useState<MangWifiQuet[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [selectedSsid, setSelectedSsid] = useState('');
+  const [wifiPass, setWifiPass] = useState('');
+  const [otaPw, setOtaPw] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const rssi = bomNuoc ? wifiRssi(bomNuoc) : null;
+  const apMode = bomNuoc ? cheDoPhatSongAp(bomNuoc) : false;
+  const inputCls =
+    'w-full rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-xs text-[#E6EDF7] outline-none focus:border-[#4F8BFF] font-mono-num';
+
+  return (
+    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-stretch">
+      {/* COT TRAI: WIFI HIEN TAI + MQTT & TOPIC */}
+      <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <IconBadge color={SH.Blue} size={26}>
+                <Router size={14} />
+              </IconBadge>
+              <span className="text-xs font-bold text-[#F1F5F9]">WiFi hiện tại của bo</span>
+            </div>
+            <StatusPill
+              label={
+                !bomNuoc
+                  ? '—'
+                  : apMode
+                    ? 'Bo đang phát sóng'
+                    : rssi === null
+                      ? 'Mất kết nối'
+                      : rssiNhanBom(rssi)
+              }
+              color={
+                !bomNuoc
+                  ? SH.TextOff
+                  : rssi === null
+                    ? SH.Red
+                    : rssi >= -67
+                      ? SH.Green
+                      : rssi >= -80
+                        ? SH.Amber
+                        : SH.Red
+              }
+            />
+          </div>
+
+          <div className="space-y-1">
+            <MetricRow icon={<Wifi size={13} />} label="Tên mạng (SSID)" value={bomNuoc?.ssid?.trim() || null} accent={SH.Blue} />
+            <MetricRow icon={<Router size={13} />} label="Địa chỉ IP" value={bomNuoc?.ip?.trim() || null} accent={SH.Cyan} />
+            <MetricRow
+              icon={<Wifi size={13} />}
+              label="Cường độ"
+              value={rssi !== null ? String(rssi) : null}
+              unit="dBm"
+              accent={SH.Blue}
+              reason={rssi === null ? 'mất kết nối' : undefined}
+            />
+            <MetricRow icon={<Router size={13} />} label="Tên thiết bị" value="bomnuoc" accent={SH.TextSecondary} />
+            <MetricRow icon={<Router size={13} />} label="Địa chỉ mDNS" value="bomnuoc.local" accent={SH.TextSecondary} />
+          </div>
+
+          {apMode && (
+            <p className="text-[11px] text-[#F59E0B] pt-1">
+              Bo không vào được WiFi nhà nên đang tự phát sóng tên MySmartHome. Kết nối vào mạng đó rồi mở http://192.168.4.1 để cấu hình lại.
+            </p>
+          )}
+        </SmartCard>
+
+        {!lanKhaDung && (
+          <SmartCard className="p-3.5 space-y-1.5 border-[#F59E0B]/40">
+            <div className="flex items-center gap-2">
+              <IconBadge color={SH.Amber} size={26}>
+                <WifiOff size={14} />
+              </IconBadge>
+              <span className="text-xs font-bold text-[#F1F5F9]">Không đổi được WiFi lúc này</span>
+            </div>
+            <p className="text-xs text-[#94A3B8]">
+              Việc quét và lưu WiFi chỉ làm được khi Gateway ở cùng mạng LAN với bo. Firmware cố ý không cho đổi WiFi qua MQTT vì lý do an toàn.
+            </p>
+            <p className="text-[11px] text-[#64748B]">
+              Vào cấu hình kết nối, điền địa chỉ IP của bo trong mạng nhà rồi thử lại khi Gateway gọi được bo trong LAN.
+            </p>
+          </SmartCard>
+        )}
+
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <IconBadge color={SH.Blue} size={26}>
+                <Cloud size={14} />
+              </IconBadge>
+              <span className="text-xs font-bold text-[#F1F5F9]">Kết nối broker MQTT</span>
+            </div>
+            <StatusPill
+              label={
+                ketNoiBom.state === 'truc_tiep' && kenhBom === 'MQTT'
+                  ? 'Đang dùng MQTT'
+                  : kenhBom === 'LAN'
+                    ? 'Ưu tiên LAN'
+                    : 'Chưa nối'
+              }
+              color={ketNoiBom.state === 'truc_tiep' || kenhBom === 'LAN' ? SH.Green : SH.Red}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <MetricRow icon={<Cloud size={13} />} label="Máy chủ" value={config.brokerHost || null} accent={SH.Blue} />
+            <MetricRow icon={<Network size={13} />} label="Cổng" value={String(config.brokerPort)} accent={SH.Cyan} />
+            <MetricRow icon={<Cloud size={13} />} label="Tên đăng nhập" value={config.brokerUser || null} accent={SH.Blue} />
+            <MetricRow
+              icon={<Cloud size={13} />}
+              label="Mật khẩu"
+              value={config.coMatKhau ? 'đã lưu' : null}
+              accent={SH.Green}
+              reason={!config.coMatKhau ? 'chưa nhập' : undefined}
+            />
+            <MetricRow
+              icon={<Network size={13} />}
+              label="Mã hoá"
+              value={config.brokerTls ? 'TLS (ssl://)' : 'Không TLS (tcp://)'}
+              accent={SH.Cyan}
+            />
+            <MetricRow
+              icon={<Network size={13} />}
+              label="Đường truyền"
+              value={
+                kenhBom === 'LAN'
+                  ? 'LAN trực tiếp (1s/lần)'
+                  : kenhBom === 'MQTT'
+                    ? `MQTT broker (${bomNuoc?.hb ?? 30}s/lần)`
+                    : null
+              }
+              accent={SH.Cyan}
+            />
+          </div>
+
+          <p className="text-[11px] text-[#94A3B8]">{nhanKetNoiBom(ketNoiBom, kenhBom)}</p>
+
+          <FlatButton color={SH.TextSecondary} className="w-full" onClick={onOpenConfig}>
+            <Edit3 size={14} />
+            <span>Sửa cấu hình kết nối</span>
+          </FlatButton>
+        </SmartCard>
+
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Green} size={26}>
+              <FileText size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Topic cố định & Bản tin gần nhất</span>
+          </div>
+
+          <div className="space-y-1.5 text-[11px]">
+            {[
+              { topic: BOM_NUOC_TOPICS.STATE, dir: 'Nhận', desc: 'Trạng thái đầy đủ (retained)' },
+              { topic: BOM_NUOC_TOPICS.STATUS, dir: 'Nhận', desc: 'online / offline khi bo mất điện' },
+              { topic: BOM_NUOC_TOPICS.USAGE, dir: 'Nhận', desc: 'Lượng nước 12 tháng' },
+              { topic: BOM_NUOC_TOPICS.SYS, dir: 'Nhận', desc: 'CPU, RAM, cảm biến trong hộp' },
+              { topic: BOM_NUOC_TOPICS.CMD, dir: 'Gửi', desc: 'Lệnh điều khiển dạng tank=auto' },
+            ].map((t) => (
+              <div key={t.topic} className="rounded-lg bg-[#0E1627] border border-[#253459] px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <code className="text-[#22D3EE] font-semibold">{t.topic}</code>
+                  <StatusPill label={t.dir} color={t.dir === 'Gửi' ? SH.Amber : SH.Green} dot={false} />
+                </div>
+                <div className="text-[#64748B] mt-0.5">{t.desc}</div>
+              </div>
+            ))}
+          </div>
+
+          {bomNuoc && (
+            <div className="pt-1 border-t border-[#253459] space-y-1">
+              <MetricRow icon={<Info size={13} />} label="Firmware" value={bomNuoc.fw} accent={SH.Cyan} />
+              <MetricRow
+                icon={<Timer size={13} />}
+                label="Bo đã chạy"
+                value={bomNuoc.up !== null ? dinhDangThoiGianChay(bomNuoc.up) : null}
+                accent={SH.Cyan}
+              />
+              <MetricRow
+                icon={<Info size={13} />}
+                label="Nhịp tim khai báo"
+                value={bomNuoc.hb !== null ? String(bomNuoc.hb) : null}
+                unit="giây"
+                accent={SH.Blue}
+              />
+              <MetricRow
+                icon={<Info size={13} />}
+                label="Ngưỡng báo im lặng"
+                value={String(nguongImLangGiay(bomNuoc))}
+                unit="giây"
+                accent={SH.Blue}
+              />
+            </div>
+          )}
+        </SmartCard>
+      </div>
+
+      {/* COT PHAI: QUET & LUU WIFI VAO BO */}
+      <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
+        <SmartCard className="p-3.5 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Cyan} size={26}>
+              <Wifi size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Quét & Chọn mạng WiFi (2.4GHz)</span>
+          </div>
+
+          <FlatButton
+            color={SH.Blue}
+            variant="solid"
+            className="w-full"
+            disabled={!lanKhaDung || scanning}
+            onClick={async () => {
+              setScanning(true);
+              setScanMsg('Đang dò các mạng xung quanh…');
+              setNets([]);
+              const res = await onQuetWifi();
+              setScanning(false);
+              setNets(res.nets);
+              setScanMsg(res.message);
+            }}
+          >
+            <RefreshCw size={14} className={scanning ? 'animate-spin' : ''} />
+            <span>{scanning ? 'Đang quét…' : 'Quét mạng xung quanh'}</span>
+          </FlatButton>
+
+          {scanMsg && <p className="text-[11px] text-[#94A3B8]">{scanMsg}</p>}
+
+          {nets.length === 0 && !scanning ? (
+            <EmptyState
+              icon={<Wifi size={26} />}
+              title="Chưa quét mạng nào"
+              description={lanKhaDung ? 'Bấm Quét mạng để dò WiFi 2.4GHz' : 'Cần kết nối LAN trực tiếp với bo'}
+            />
+          ) : (
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+              {nets.map((n) => {
+                const selected = selectedSsid === n.ssid;
+                return (
+                  <button
+                    key={n.ssid}
+                    type="button"
+                    onClick={() => setSelectedSsid(n.ssid)}
+                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#3B82F6] text-white font-semibold'
+                        : 'bg-[#0E1627] border border-[#253459] text-[#E6EDF7] hover:bg-[#1C2946]'
+                    }`}
+                  >
+                    <span className="truncate">{n.ssid}</span>
+                    <span className={`font-mono-num shrink-0 ${selected ? 'text-white/90' : 'text-[#94A3B8]'}`}>
+                      {n.rssi} dBm
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </SmartCard>
+
+        <SmartCard className="p-3.5 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Green} size={26}>
+              <Save size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Lưu WiFi vào bo ESP32</span>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <div>
+              <label className="block text-[#94A3B8] mb-1">Tên WiFi (SSID)</label>
+              <input
+                type="text"
+                value={selectedSsid}
+                onChange={(e) => setSelectedSsid(e.target.value)}
+                placeholder="Chọn ở danh sách trên hoặc nhập tay"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-[#94A3B8] mb-1">Mật khẩu WiFi</label>
+              <input
+                type="password"
+                value={wifiPass}
+                onChange={(e) => setWifiPass(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-[#94A3B8] mb-1">Mật khẩu cập nhật của bo (OTA)</label>
+              <input
+                type="password"
+                value={otaPw}
+                onChange={(e) => setOtaPw(e.target.value)}
+                placeholder={config.coOtaPassword ? 'Đã lưu trên Gateway — để trống để dùng mật khẩu đã lưu' : 'Nhập mật khẩu OTA của bo'}
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[#64748B]">
+            Sau khi lưu, bo sẽ khởi động lại và mất kết nối khoảng 15 giây. Đó là bình thường.
+          </p>
+
+          <div className="grid grid-cols-2 gap-2">
+            <FlatButton
+              color={SH.Green}
+              variant="solid"
+              disabled={!lanKhaDung || saving}
+              onClick={() => {
+                const ssid = selectedSsid.trim();
+                if (!ssid) {
+                  onShowToast('Chưa chọn hoặc chưa nhập tên WiFi (SSID).', 'warning');
+                  return;
+                }
+                if (!otaPw.trim() && !config.coOtaPassword) {
+                  onShowToast('Chưa nhập mật khẩu cập nhật của bo (OTA).', 'warning');
+                  return;
+                }
+                onLuuWifi(
+                  ssid,
+                  wifiPass,
+                  otaPw.trim() || undefined,
+                  () => setSaving(true),
+                  () => setSaving(false),
+                );
+              }}
+            >
+              <Save size={14} />
+              <span>{saving ? 'Đang gửi…' : 'Lưu và kết nối'}</span>
+            </FlatButton>
+
+            <FlatButton
+              color={SH.Red}
+              variant="outline"
+              disabled={!lanKhaDung || saving}
+              onClick={() => {
+                if (!otaPw.trim() && !config.coOtaPassword) {
+                  onShowToast('Chưa nhập mật khẩu cập nhật của bo (OTA).', 'warning');
+                  return;
+                }
+                onQuenWifi(
+                  otaPw.trim() || undefined,
+                  () => setSaving(true),
+                  () => setSaving(false),
+                );
+              }}
+            >
+              <Trash2 size={14} />
+              <span>Quên WiFi</span>
+            </FlatButton>
+          </div>
+        </SmartCard>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
+//  TAB 4: HE THONG BO ESP32 (TAI NGUYEN, HOP DIEN AHT20/BMP280, OTA)
+// =====================================================================
+
+function TabHeThongBo({
+  bomNuoc,
+  sys,
+  config,
+  onOpenConfig,
+}: {
+  bomNuoc: BomNuocState | null;
+  sys: ThongTinBoBom | null;
+  config: PublicBomNuocConfig;
+  onOpenConfig: () => void;
+}) {
+  const ramUsedKb =
+    sys?.heapTong !== null && sys?.heapTong !== undefined && sys?.heapTrong !== null && sys?.heapTrong !== undefined
+      ? Math.max(0, Math.trunc((sys.heapTong - sys.heapTrong) / 1024))
+      : null;
+  const espHost = config.espHost.trim() || bomNuoc?.ip?.trim() || '';
+  const hop = sys?.hop ?? null;
+  const upSec = sys?.up ?? bomNuoc?.up ?? null;
+
+  return (
+    <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-stretch">
+      <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Blue} size={26}>
+              <Cpu size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Thiết bị bo ESP32</span>
+          </div>
+          <div className="space-y-1">
+            <MetricRow icon={<Info size={13} />} label="Phiên bản firmware" value={bomNuoc?.fw ?? null} accent={SH.Cyan} />
+            <MetricRow icon={<Cpu size={13} />} label="Chip" value={sys?.chip ?? null} accent={SH.Blue} />
+            <MetricRow
+              icon={<Cpu size={13} />}
+              label="Xung nhịp"
+              value={sys?.mhz !== null && sys?.mhz !== undefined ? String(sys.mhz) : null}
+              unit="MHz"
+              accent={SH.Blue}
+            />
+            <MetricRow icon={<Info size={13} />} label="Tên thiết bị" value="bomnuoc" accent={SH.TextSecondary} />
+            <MetricRow icon={<Router size={13} />} label="Địa chỉ IP" value={bomNuoc?.ip?.trim() || null} accent={SH.Cyan} />
+            <MetricRow icon={<Wifi size={13} />} label="Tên mạng" value={bomNuoc?.ssid?.trim() || null} accent={SH.Blue} />
+            <MetricRow
+              icon={<Timer size={13} />}
+              label="Thời gian hoạt động"
+              value={upSec !== null ? dinhDangThoiGianChay(upSec) : null}
+              accent={SH.Green}
+            />
+          </div>
+          <p className="text-[11px] text-[#64748B]">
+            Uptime do bo tính bằng millis() nên sẽ quay vòng sau khoảng 49 ngày chạy liên tục.
+          </p>
+        </SmartCard>
+
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Cyan} size={26}>
+              <Cpu size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Tài nguyên bo</span>
+          </div>
+          {!sys ? (
+            <p className="text-xs text-[#64748B]">
+              Chưa nhận được gói tài nguyên (/api/sys hoặc bomnuoc/sys).
+            </p>
+          ) : (
+            <div className="space-y-1">
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="Tải CPU"
+                value={sys.cpu !== null ? sys.cpu.toFixed(1) : null}
+                unit="%"
+                accent={SH.Cyan}
+              />
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="Vòng lặp"
+                value={sys.vong !== null ? String(sys.vong) : null}
+                unit="lần/giây"
+                accent={SH.Blue}
+              />
+              {sys.chamMs !== null && (
+                <MetricRow
+                  icon={<Timer size={13} />}
+                  label="Vòng lặp chậm nhất"
+                  value={sys.chamMs.toFixed(1)}
+                  unit="ms"
+                  accent={SH.Amber}
+                />
+              )}
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="RAM đang dùng"
+                value={ramUsedKb !== null ? String(ramUsedKb) : null}
+                unit="KB"
+                accent={SH.Cyan}
+              />
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="RAM thấp nhất"
+                value={sys.heapMin !== null ? String(Math.trunc(sys.heapMin / 1024)) : null}
+                unit="KB"
+                accent={SH.Blue}
+              />
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="Dung lượng firmware"
+                value={sys.app !== null ? String(Math.trunc(sys.app / 1024)) : null}
+                unit="KB"
+                accent={SH.Green}
+              />
+              <MetricRow
+                icon={<Cpu size={13} />}
+                label="Chỗ trống bản nạp mới"
+                value={sys.appMax !== null ? String(Math.trunc(sys.appMax / 1024)) : null}
+                unit="KB"
+                accent={SH.Green}
+              />
+              {sys.nvsDung !== null && sys.nvsTong !== null && (
+                <MetricRow
+                  icon={<Cpu size={13} />}
+                  label="Bộ nhớ NVS"
+                  value={`${sys.nvsDung} / ${sys.nvsTong}`}
+                  unit="mục"
+                  accent={SH.TextSecondary}
+                />
+              )}
+            </div>
+          )}
+        </SmartCard>
+      </div>
+
+      <div className="flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
+        <SmartCard className="p-3.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Orange} size={26}>
+              <Thermometer size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Cảm biến trong hộp điện</span>
+          </div>
+          {!hop ? (
+            <p className="text-xs text-[#64748B]">
+              Chưa có dữ liệu cảm biến hộp điện (AHT20 / BMP280) hoặc firmware chưa bật tính năng này.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <MetricRow
+                icon={<Thermometer size={13} />}
+                label="Nhiệt độ hộp"
+                value={(hop.t ?? hop.tb) !== null ? (hop.t ?? hop.tb)!.toFixed(1) : null}
+                unit="°C"
+                accent={hopDienQuaNong(hop) ? SH.Red : SH.Orange}
+                reason={hop.t === null && hop.tb === null ? 'không có cảm biến' : undefined}
+              />
+              <MetricRow
+                icon={<Droplets size={13} />}
+                label="Độ ẩm hộp"
+                value={hop.h !== null ? String(Math.round(hop.h)) : null}
+                unit="%"
+                accent={hopDienQuaAm(hop) ? SH.Red : SH.Cyan}
+                reason={hop.h === null ? 'không có cảm biến' : undefined}
+              />
+              <MetricRow
+                icon={<Gauge size={13} />}
+                label="Áp suất khí quyển"
+                value={hop.p !== null ? hop.p.toFixed(1) : null}
+                unit="hPa"
+                accent={SH.Blue}
+                reason={hop.p === null ? 'không có cảm biến' : undefined}
+              />
+              <p className="text-[11px] text-[#64748B] pt-1">
+                AHT20 {hop.aht === 1 ? 'có' : 'MẤT'} · BMP280 {(hop.bmp ?? 0) !== 0 ? 'có' : 'MẤT'}
+              </p>
+            </div>
+          )}
+        </SmartCard>
+
+        <SmartCard className="p-3.5 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <IconBadge color={SH.Cyan} size={26}>
+              <Info size={14} />
+            </IconBadge>
+            <span className="text-xs font-bold text-[#F1F5F9]">Nạp firmware (OTA)</span>
+          </div>
+          <p className="text-xs text-[#94A3B8]">
+            Việc nạp firmware (.bin) vẫn làm trên trang web nhúng sẵn trong bo ESP32 khi máy ở cùng mạng LAN để giữ nguyên quy trình gốc và đảm bảo an toàn.
+          </p>
+          {espHost ? (
+            <>
+              <div className="rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-xs font-mono-num text-[#22D3EE]">
+                http://{espHost}
+              </div>
+              <FlatButton
+                color={SH.Blue}
+                variant="solid"
+                className="w-full"
+                onClick={() => window.open(`http://${espHost}`, '_blank', 'noopener,noreferrer')}
+              >
+                <ExternalLink size={14} />
+                <span>Mở trang web nhúng của bo</span>
+              </FlatButton>
+            </>
+          ) : (
+            <>
+              <p className="text-[11px] text-[#64748B]">
+                Chưa khai báo địa chỉ bo trong mạng LAN. Bấm nút bên dưới để thêm.
+              </p>
+              <FlatButton color={SH.TextSecondary} className="w-full" onClick={onOpenConfig}>
+                <Settings size={14} />
+                <span>Khai báo địa chỉ bo LAN</span>
+              </FlatButton>
+            </>
+          )}
+        </SmartCard>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
+//  TAB 5: KICH BAN TU DONG HOA & LIEN KET AQUACONTROL
 // =====================================================================
 
 function TabKichBan({
