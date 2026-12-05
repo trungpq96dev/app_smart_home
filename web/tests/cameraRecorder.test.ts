@@ -157,15 +157,17 @@ describe('CameraRecorder MQTT state & Timeline Imou/EZVIZ logic (v0.9.4)', () =>
         recording_enabled: true,
         privacy_mode: true,
         home_mode: 'home',
-        ptz_cameras: ['phong_khach'],
-        indoor_cameras: ['phong_khach'],
+        ptz_cameras: ['phong_khach', 'nha_1'],
+        indoor_cameras: ['phong_khach', 'nha_1'],
+        camera_labels: { nha_1: 'Nhà 1' },
         cameras: {
           phong_khach: { recording: true, last_segment_ts: nowSec, error: null },
           cua_chinh: { recording: true, last_segment_ts: nowSec, error: null },
         },
       }),
     );
-    expect(st.ptzCameras).toEqual(['phong_khach']);
+    expect(st.ptzCameras).toEqual(['phong_khach', 'nha_1']);
+    expect(st.cameraLabels).toEqual({ nha_1: 'Nhà 1' });
     expect(camBiAnRiengTu(st, 'phong_khach')).toBe(true);
     expect(camBiAnRiengTu(st, 'cua_chinh')).toBe(false);
     expect(camDangGhi(st, 'phong_khach')).toBe(false);

@@ -102,6 +102,79 @@ private val DINH_DANG_GIO: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:m
 fun dinhDangGioVn(epochSec: Long): String =
     Instant.ofEpochSecond(epochSec).atZone(MUI_GIO_VN).format(DINH_DANG_GIO)
 
+data class ManagedCameraInfo(
+    val id: String,
+    val name: String,
+    val brand: String = "imou",
+    val host: String = "",
+    val mac: String = "",
+    val onvifUuid: String = "",
+    val rtspPort: Int = 554,
+    val onvifPort: Int = 80,
+    val user: String = "admin",
+    val hasPassword: Boolean = false,
+    val rtspMainPath: String = "/cam/realmonitor?channel=1&subtype=0",
+    val rtspSubPath: String = "/cam/realmonitor?channel=1&subtype=1",
+    val transcodeSdH264: Boolean = false,
+    val ptzEnabled: Boolean = true,
+    val indoor: Boolean = true,
+    val online: Boolean = false,
+    val lastIpSyncTs: Long = 0L,
+)
+
+data class ScannedLanCamera(
+    val ip: String,
+    val mac: String = "",
+    val onvifUuid: String = "",
+    val rtspPort: Int = 554,
+    val onvifPort: Int = 80,
+    val brandGuess: String = "rtsp",
+    val model: String = "",
+    val source: String = "lan",
+    val alreadyAddedId: String? = null,
+)
+
+data class LuuCameraRequest(
+    val id: String? = null,
+    val name: String,
+    val brand: String = "imou",
+    val host: String,
+    val mac: String = "",
+    val onvifUuid: String = "",
+    val user: String = "admin",
+    val password: String? = null,
+    val rtspPort: Int = 554,
+    val onvifPort: Int = 80,
+    val rtspMainPath: String = "/cam/realmonitor?channel=1&subtype=0",
+    val rtspSubPath: String = "/cam/realmonitor?channel=1&subtype=1",
+    val ptzEnabled: Boolean = true,
+    val indoor: Boolean = true,
+    val transcodeSdH264: Boolean = false,
+)
+
+private val MAU_NHA_SO = Regex("^nha_?(\\d+)$", RegexOption.IGNORE_CASE)
+
+/**
+ * Doi ma luong go2rtc (`nha_1`, `cua_chinh`, ...) thanh ten tieng Viet dep tren giao dien.
+ * Uu tien ten nguoi dung dat tu `camera_labels` cua `camera_recorder`.
+ */
+fun tenHienThiCamera(streamKey: String, labels: Map<String, String> = emptyMap()): String {
+    val custom = labels[streamKey]?.trim()
+    if (!custom.isNullOrEmpty()) return custom
+    MAU_NHA_SO.matchEntire(streamKey.trim())?.let { m ->
+        return "Nhà ${m.groupValues[1]}"
+    }
+    return when (streamKey.trim().lowercase()) {
+        "cua_chinh", "front" -> "Cửa chính"
+        "phong_khach" -> "Phòng khách"
+        "cau_thang" -> "Cầu thang"
+        "san_vuon", "yard" -> "Sân vườn"
+        "nha_bep", "kitchen" -> "Nhà bếp"
+        "hanh_lang", "hall" -> "Hành lang"
+        else -> streamKey
+    }
+}
+
 data class TrangThaiGhiTungCam(
     val ten: String,
     val dangGhi: Boolean,
@@ -140,6 +213,7 @@ data class CameraRecorderState(
     val homeMode: String = "home",
     val ptzCameras: List<String> = emptyList(),
     val indoorCameras: List<String> = emptyList(),
+    val cameraLabels: Map<String, String> = emptyMap(),
     val telegramEnabled: Boolean = false,
     val driveEnabled: Boolean = false,
     val apiPort: Int? = null,
@@ -213,6 +287,15 @@ data class CameraRecorderState(
                                 }
                             }
                         }
+                        val labelsMap = mutableMapOf<String, String>()
+                        o.optJSONObject("camera_labels")?.let { lo ->
+                            val keys = lo.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next().trim()
+                                val v = lo.optString(k, "").trim()
+                                if (k.isNotEmpty() && v.isNotEmpty()) labelsMap[k] = v
+                            }
+                        }
                         cur.copy(
                             online = cur.online ?: true,
                             recordingEnabled = o.optBoolean("recording_enabled", true),
@@ -226,6 +309,7 @@ data class CameraRecorderState(
                             homeMode = o.optString("home_mode", cur.homeMode).ifBlank { "home" },
                             ptzCameras = if (o.has("ptz_cameras")) ptzList else cur.ptzCameras,
                             indoorCameras = if (o.has("indoor_cameras")) indoorList else cur.indoorCameras,
+                            cameraLabels = if (o.has("camera_labels")) labelsMap else cur.cameraLabels,
                             telegramEnabled = o.optBoolean("telegram_enabled", false),
                             driveEnabled = o.optBoolean("drive_enabled", false),
                             apiPort = o.optInt("api_port", 0).takeIf { it in 1..65535 },

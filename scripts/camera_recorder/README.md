@@ -10,11 +10,15 @@ Dịch vụ `camera_recorder` chạy hoàn toàn tự động trên `serverubunt
 
 ---
 
-## Bước 1: Cấu hình RTSP nội bộ cho 3 Camera trong `go2rtc.yaml` (Mục 2.1)
+## Bước 1: Thêm camera Imou / Ezviz không cần IP tĩnh (từ App hoặc `go2rtc.yaml`)
 
-1. Gán **IP tĩnh** trên router cho cả 3 camera: Imou Ranger 2 3MP, Ezviz C6N, Ezviz H6C.
-2. Trên app **Ezviz**: bật **RTSP cục bộ** và **tắt Mã hóa hình ảnh (Image Encryption)**.
-3. Xem file mẫu [`go2rtc.example.yaml`](./go2rtc.example.yaml) — khai báo đủ luồng chính (HD) cho đầu ghi + nhận diện khuôn mặt và luồng phụ `_sd` (H.264) cho WebView trên Tab A7 Lite tránh đen hình, đồng thời đảm bảo bật nhánh `rtsp:` (cổng `8554`):
+- **Cách nhanh nhất (không cần gán IP tĩnh trên router, không cần SSH sửa `go2rtc.yaml`):**
+  1. Đảm bảo dịch vụ `camera_recorder` đã chạy trên `serverubuntu` (cổng `1985`, `network_mode: host`).
+  2. Trên màn **Camera** của app **Android** hoặc **Web**, bấm nút **`+ Thêm cam`** (nhập PIN Admin) -> bấm **`Quét LAN`** để tự dò camera Imou mở ONVIF/RTSP và lấy **MAC cố định** -> đặt tên (ví dụ **`Nhà 1`**) -> nhập **Safety Code** (8 ký tự in đáy cam) -> bấm **Lưu & nối go2rtc**.
+  3. Cấu hình được lưu bảo mật tại `/data/managed_cameras.json` (`chmod 600`, không nằm trong Git). Khi mất điện bật lại và router DHCP cấp sang IP khác, `camera_recorder` tự quét lại LAN theo **MAC / ONVIF UUID cố định** mỗi 45 giây và tự đẩy IP mới sang `go2rtc` (`nha_1` HD + `nha_1_sd` nhẹ cho Tablet) lẫn ONVIF PTZ.
+- **Cách thủ công qua `go2rtc.yaml` (nếu muốn khai cố định):**
+  1. Gán IP tĩnh trên router cho camera và tắt **Mã hóa hình ảnh** trên app Ezviz nếu dùng Ezviz.
+  2. Xem file mẫu [`go2rtc.example.yaml`](./go2rtc.example.yaml) và đảm bảo bật nhánh `rtsp:` (cổng `8554`):
 
 ```yaml
 rtsp:

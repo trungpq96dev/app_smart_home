@@ -289,6 +289,155 @@ object CameraPlaybackApi {
             }
     }
 
+    // ----------------------------------------- Quan ly camera LAN dong (Imou / Ezviz / RTSP)
+
+    private const val TIMEOUT_QUET_LAN_MS = 25000
+
+    suspend fun taiDanhSachCameraQuanLy(
+        c: CauHinhCamera,
+        congOverride: Int? = null,
+    ): Result<Pair<List<ManagedCameraInfo>, Map<String, String>>> = withContext(Dispatchers.IO) {
+        if (!c.dayDu()) return@withContext Result.failure(IllegalStateException("Chưa khai báo địa chỉ camera"))
+        goiJson(c.urlDanhSachCameraQuanLy(congOverride), "GET", c.headerBasicAuth(), TIMEOUT_NHANH_MS)
+            .mapCatching { goc -> phanTichDanhSachCameraQuanLy(goc) }
+    }
+
+    suspend fun quetCameraLan(
+        c: CauHinhCamera,
+        congOverride: Int? = null,
+    ): Result<Pair<List<ScannedLanCamera>, String>> = withContext(Dispatchers.IO) {
+        if (!c.dayDu()) return@withContext Result.failure(IllegalStateException("Chưa khai báo địa chỉ camera"))
+        goiJson(c.urlQuetCameraLan(congOverride), "POST", c.headerBasicAuth(), TIMEOUT_QUET_LAN_MS, "{}")
+            .mapCatching { goc -> phanTichKetQuaQuetLan(goc) }
+    }
+
+    suspend fun luuCameraQuanLy(
+        c: CauHinhCamera,
+        req: LuuCameraRequest,
+        congOverride: Int? = null,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!c.dayDu()) return@withContext Result.failure(IllegalStateException("Chưa khai báo địa chỉ camera"))
+        val body = JSONObject().apply {
+            req.id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+            put("name", req.name.trim())
+            put("brand", req.brand.trim().lowercase())
+            put("host", req.host.trim())
+            if (req.mac.isNotBlank()) put("mac", req.mac.trim())
+            if (req.onvifUuid.isNotBlank()) put("onvif_uuid", req.onvifUuid.trim())
+            put("user", req.user.trim().ifEmpty { "admin" })
+            if (!req.password.isNullOrEmpty()) put("password", req.password)
+            put("rtsp_port", req.rtspPort)
+            put("onvif_port", req.onvifPort)
+            put("rtsp_main_path", req.rtspMainPath.trim())
+            put("rtsp_sub_path", req.rtspSubPath.trim())
+            put("ptz_enabled", req.ptzEnabled)
+            put("indoor", req.indoor)
+            put("transcode_sd_h264", req.transcodeSdH264)
+        }.toString()
+        goiJson(c.urlLuuCameraQuanLy(congOverride), "POST", c.headerBasicAuth(), TIMEOUT_CHUP_MS, body)
+            .mapCatching { goc ->
+                val ok = goc.optBoolean("ok", false)
+                val msg = goc.optString("message", if (ok) "Đã lưu camera." else "Không lưu được camera.")
+                if (!ok) throw IOException(msg)
+                msg
+            }
+    }
+
+    suspend fun xoaCameraQuanLy(
+        c: CauHinhCamera,
+        camId: String,
+        congOverride: Int? = null,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!c.dayDu()) return@withContext Result.failure(IllegalStateException("Chưa khai báo địa chỉ camera"))
+        val body = JSONObject().put("id", camId.trim()).toString()
+        goiJson(c.urlXoaCameraQuanLy(congOverride), "POST", c.headerBasicAuth(), TIMEOUT_NHANH_MS, body)
+            .mapCatching { goc ->
+                val ok = goc.optBoolean("ok", false)
+                val msg = goc.optString("message", if (ok) "Đã xóa camera." else "Không xóa được camera.")
+                if (!ok) throw IOException(msg)
+                msg
+            }
+    }
+
+    suspend fun doLaiIpCamera(
+        c: CauHinhCamera,
+        congOverride: Int? = null,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!c.dayDu()) return@withContext Result.failure(IllegalStateException("Chưa khai báo địa chỉ camera"))
+        goiJson(c.urlDoLaiIpCamera(congOverride), "POST", c.headerBasicAuth(), TIMEOUT_QUET_LAN_MS, "{}")
+            .mapCatching { goc ->
+                goc.optString("message", "Đã kiểm tra lại IP camera.")
+            }
+    }
+
+    internal fun phanTichDanhSachCameraQuanLy(
+        goc: JSONObject,
+    ): Pair<List<ManagedCameraInfo>, Map<String, String>> {
+        val arr = goc.optJSONArray("cameras") ?: JSONArray()
+        val cams = ArrayList<ManagedCameraInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "").trim()
+            if (id.isEmpty()) continue
+            cams.add(
+                ManagedCameraInfo(
+                    id = id,
+                    name = o.optString("name", id).trim().ifEmpty { id },
+                    brand = o.optString("brand", "imou").trim().lowercase(),
+                    host = o.optString("host", "").trim(),
+                    mac = o.optString("mac", "").trim(),
+                    onvifUuid = o.optString("onvif_uuid", "").trim(),
+                    rtspPort = o.optInt("rtsp_port", 554),
+                    onvifPort = o.optInt("onvif_port", 80),
+                    user = o.optString("user", "admin").trim(),
+                    hasPassword = o.optBoolean("has_password", false),
+                    rtspMainPath = o.optString("rtsp_main_path", "/cam/realmonitor?channel=1&subtype=0"),
+                    rtspSubPath = o.optString("rtsp_sub_path", "/cam/realmonitor?channel=1&subtype=1"),
+                    transcodeSdH264 = o.optBoolean("transcode_sd_h264", false),
+                    ptzEnabled = o.optBoolean("ptz_enabled", true),
+                    indoor = o.optBoolean("indoor", true),
+                    online = o.optBoolean("online", false),
+                    lastIpSyncTs = o.optLong("last_ip_sync_ts", 0L),
+                )
+            )
+        }
+        val labels = mutableMapOf<String, String>()
+        goc.optJSONObject("labels")?.let { lo ->
+            val keys = lo.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim()
+                val v = lo.optString(k, "").trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) labels[k] = v
+            }
+        }
+        return cams to labels
+    }
+
+    internal fun phanTichKetQuaQuetLan(goc: JSONObject): Pair<List<ScannedLanCamera>, String> {
+        val arr = goc.optJSONArray("found") ?: JSONArray()
+        val ds = ArrayList<ScannedLanCamera>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val ip = o.optString("ip", "").trim()
+            if (ip.isEmpty()) continue
+            ds.add(
+                ScannedLanCamera(
+                    ip = ip,
+                    mac = o.optString("mac", "").trim(),
+                    onvifUuid = o.optString("onvif_uuid", "").trim(),
+                    rtspPort = o.optInt("rtsp_port", 554),
+                    onvifPort = o.optInt("onvif_port", 80),
+                    brandGuess = o.optString("brand_guess", "rtsp").trim().lowercase(),
+                    model = o.optString("model", "").trim(),
+                    source = o.optString("source", "lan").trim(),
+                    alreadyAddedId = if (o.isNull("already_added_id")) null else o.optString("already_added_id", "").ifBlank { null },
+                )
+            )
+        }
+        val msg = goc.optString("message", "Tìm thấy ${ds.size} camera.")
+        return ds to msg
+    }
+
     /**
      * Thu gon anh chup tu camera tablet ve toi da 960px JPEG (~80-150KB) de gui nhanh len serverubuntu.
      * QUAN TRONG: Doc EXIF Orientation tu camera Samsung/Android va xoay dung dung chieu truoc khi nen,

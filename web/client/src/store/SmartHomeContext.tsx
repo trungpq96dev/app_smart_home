@@ -255,7 +255,12 @@ function isNewerVersion(remoteRaw: string, localRaw: string): boolean {
   return false;
 }
 
-function goiYCameraFeed(streamKey: string, idx: number): CameraFeed {
+function goiYCameraFeed(
+  streamKey: string,
+  idx: number,
+  labels?: Record<string, string>,
+): CameraFeed {
+  const customName = labels?.[streamKey]?.trim();
   const norm = streamKey
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -263,24 +268,35 @@ function goiYCameraFeed(streamKey: string, idx: number): CameraFeed {
     .replace(/[^a-z0-9]/g, '');
 
   const palette = [SH.Blue, SH.Green, SH.Amber, SH.Purple, SH.Cyan, SH.Teal];
-  let name = streamKey;
+  let name = customName || streamKey;
   let icon: CameraIconKey = 'videocam';
   let accent = palette[idx % palette.length];
 
+  if (!customName) {
+    if (/^nha_?(\d+)$/i.test(streamKey)) {
+      const m = /^nha_?(\d+)$/i.exec(streamKey);
+      name = `Nhà ${m?.[1] ?? '1'}`;
+    } else if (streamKey === 'phong_khach') {
+      name = 'Phòng khách';
+    } else if (streamKey === 'cau_thang') {
+      name = 'Cầu thang';
+    }
+  }
+
   if (['cuachinh', 'cua', 'front', 'door', 'gate', 'cong'].some((k) => norm.includes(k))) {
-    name = streamKey === 'cua_chinh' || streamKey === 'front' ? 'Cửa chính' : streamKey;
+    if (!customName) name = streamKey === 'cua_chinh' || streamKey === 'front' ? 'Cửa chính' : name;
     icon = 'door';
     accent = SH.Blue;
   } else if (['san', 'vuon', 'yard', 'garden', 'ngoai'].some((k) => norm.includes(k))) {
-    name = streamKey === 'san_vuon' || streamKey === 'yard' ? 'Sân vườn' : streamKey;
+    if (!customName) name = streamKey === 'san_vuon' || streamKey === 'yard' ? 'Sân vườn' : name;
     icon = 'grass';
     accent = SH.Green;
   } else if (['bep', 'kitchen'].some((k) => norm.includes(k))) {
-    name = streamKey === 'nha_bep' || streamKey === 'kitchen' ? 'Nhà bếp' : streamKey;
+    if (!customName) name = streamKey === 'nha_bep' || streamKey === 'kitchen' ? 'Nhà bếp' : name;
     icon = 'kitchen';
     accent = SH.Amber;
   } else if (['hanhlang', 'hall', 'stairs', 'cauthang'].some((k) => norm.includes(k))) {
-    name = streamKey === 'hanh_lang' || streamKey === 'hall' ? 'Hành lang' : streamKey;
+    if (!customName) name = streamKey === 'hanh_lang' || streamKey === 'hall' ? 'Hành lang' : name;
     icon = 'stairs';
     accent = SH.Purple;
   }
@@ -407,6 +423,7 @@ interface SmartHomeContextValue {
   selectRoom: (id: string) => void;
   quickItems: QuickItem[];
   cameras: CameraFeed[];
+  danhSachLuongGo2rtc: string[];
   selectedCameraIndex: number;
   selectCamera: (index: number) => void;
   chupAnhCamera: (tenLuong: string) => Promise<void>;
@@ -652,16 +669,25 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
   const [selectedRoomId, setSelectedRoomId] = useState<string>('living');
   const [quickItems, setQuickItems] = useState<QuickItem[]>(() => DemoData.quickItems());
 
+  const [managedCameraLabels, setManagedCameraLabels] = useState<Record<string, string>>({});
+
   const cameraConfigured = config.camera.host.trim().length > 0 && config.camera.cong >= 1;
+  const danhSachLuongGo2rtc = useMemo<string[]>(
+    () => (cameraStatus.state === 'co' ? cameraStatus.ds : []),
+    [cameraStatus],
+  );
   const cameras = useMemo<CameraFeed[]>(() => {
     if (!cameraConfigured || cameraStatus.state === 'chua_cau_hinh') {
       return DemoData.cameras();
     }
     if (cameraStatus.state === 'co') {
-      return cameraStatus.ds.map((s, idx) => goiYCameraFeed(s, idx));
+      const tap = new Set(cameraStatus.ds);
+      const hienThi = cameraStatus.ds.filter((s) => !(s.endsWith('_sd') && tap.has(s.slice(0, -3))));
+      const labels = { ...managedCameraLabels, ...cameraRecorder.cameraLabels };
+      return hienThi.map((s, idx) => goiYCameraFeed(s, idx, labels));
     }
     return [];
-  }, [cameraConfigured, cameraStatus]);
+  }, [cameraConfigured, cameraStatus, cameraRecorder.cameraLabels, managedCameraLabels]);
 
   useEffect(() => {
     if (cameras.length > 0 && selectedCameraIndex >= cameras.length) {
@@ -1108,6 +1134,12 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
       const data = (await resp.json()) as { ok: boolean; streams?: string[]; error?: string };
       if (data.ok) {
         setCameraStatus({ state: 'co', ds: data.streams ?? [] });
+        // Đồng bộ tên tiếng Việt (vd: nha_1 -> "Nhà 1") từ camera_recorder nếu đang chạy
+        void CameraPlaybackClient.taiDanhSachCameraQuanLy(configRef.current.camera.congGhiHinh).then((res) => {
+          if (res.ok && Object.keys(res.labels).length > 0) {
+            setManagedCameraLabels(res.labels);
+          }
+        });
       } else if (data.error === 'Chưa khai báo go2rtc') {
         setCameraStatus({ state: 'chua_cau_hinh' });
       } else {
@@ -3787,6 +3819,7 @@ export function SmartHomeProvider({ children }: { children: React.ReactNode }) {
     selectRoom: setSelectedRoomId,
     quickItems,
     cameras,
+    danhSachLuongGo2rtc,
     selectedCameraIndex,
     selectCamera,
     chupAnhCamera,

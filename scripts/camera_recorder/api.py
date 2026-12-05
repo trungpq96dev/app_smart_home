@@ -82,6 +82,11 @@ class MayChuPlayback:
         face_enroll_upload_cb: Callable[[str, bytes], dict[str, Any]] | None = None,
         face_delete_cb: Callable[[str], dict[str, Any]] | None = None,
         tts_cb: Callable[[str], Path | None] | None = None,
+        cameras_list_cb: Callable[[], dict[str, Any]] | None = None,
+        cameras_scan_cb: Callable[[], list[dict[str, Any]]] | None = None,
+        cameras_save_cb: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        cameras_delete_cb: Callable[[str], dict[str, Any]] | None = None,
+        cameras_rediscover_cb: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self.cfg = cfg
         self.db = db
@@ -99,6 +104,11 @@ class MayChuPlayback:
         self.face_enroll_upload_cb = face_enroll_upload_cb
         self.face_delete_cb = face_delete_cb
         self.tts_cb = tts_cb
+        self.cameras_list_cb = cameras_list_cb
+        self.cameras_scan_cb = cameras_scan_cb
+        self.cameras_save_cb = cameras_save_cb
+        self.cameras_delete_cb = cameras_delete_cb
+        self.cameras_rediscover_cb = cameras_rediscover_cb
         self._httpd: ThreadingHTTPServer | None = None
         self._luong: threading.Thread | None = None
 
@@ -343,6 +353,13 @@ class MayChuPlayback:
                     self._tra_json(HTTPStatus.OK, {"camera": cam, "presets": ds_p})
                     return
 
+                if path == "/api/cameras":
+                    if not parent.cameras_list_cb:
+                        self._tra_json(HTTPStatus.OK, {"ok": True, "cameras": [], "labels": {}})
+                        return
+                    self._tra_json(HTTPStatus.OK, parent.cameras_list_cb())
+                    return
+
                 if path == "/api/tts":
                     text = qs.get("text", [""])[0].strip()
                     if not text or not parent.tts_cb:
@@ -491,6 +508,48 @@ class MayChuPlayback:
                         return
                     kq = parent.face_delete_cb(name)
                     self._tra_json(HTTPStatus.OK if kq.get("ok") else HTTPStatus.BAD_REQUEST, kq)
+                    return
+
+                if path == "/api/cameras/scan":
+                    if not parent.cameras_scan_cb:
+                        self._tra_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "Chưa bật bộ quét LAN"})
+                        return
+                    found = parent.cameras_scan_cb()
+                    self._tra_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "found": found,
+                            "message": f"Tìm thấy {len(found)} camera trong mạng LAN."
+                            if found
+                            else "Chưa thấy camera mở RTSP/ONVIF trong LAN. Kiểm tra nguồn & Wi-Fi camera.",
+                        },
+                    )
+                    return
+
+                if path == "/api/cameras/save":
+                    if not parent.cameras_save_cb:
+                        self._tra_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "Chưa bật quản lý camera"})
+                        return
+                    kq = parent.cameras_save_cb(body)
+                    self._tra_json(HTTPStatus.OK if kq.get("ok") else HTTPStatus.BAD_REQUEST, kq)
+                    return
+
+                if path == "/api/cameras/delete":
+                    cid = str(body.get("id", "")).strip() or qs.get("id", [""])[0].strip()
+                    if not cid or not parent.cameras_delete_cb:
+                        self._tra_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Thiếu mã camera cần xóa"})
+                        return
+                    kq = parent.cameras_delete_cb(cid)
+                    self._tra_json(HTTPStatus.OK if kq.get("ok") else HTTPStatus.BAD_REQUEST, kq)
+                    return
+
+                if path == "/api/cameras/rediscover":
+                    if not parent.cameras_rediscover_cb:
+                        self._tra_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "Chưa bật tự dò IP"})
+                        return
+                    kq = parent.cameras_rediscover_cb()
+                    self._tra_json(HTTPStatus.OK, kq)
                     return
 
                 self._tra_json(HTTPStatus.NOT_FOUND, {"error": "Không có đường dẫn này"})

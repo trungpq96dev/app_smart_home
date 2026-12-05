@@ -14,6 +14,7 @@ import vn.smarthome.data.camera.CameraPlaybackApi
 import vn.smarthome.data.camera.CameraRecorderState
 import vn.smarthome.data.camera.CameraTopic
 import vn.smarthome.data.camera.CauHinhCamera
+import vn.smarthome.data.camera.tenHienThiCamera
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -126,5 +127,48 @@ class CameraRecorderTest {
         assertEquals("http://192.168.1.50:1985/api/video/42", c.urlVideoSegment(42))
         assertEquals("http://192.168.1.50:1985/api/thumb/7.jpg", c.urlThumbnail(7))
         assertEquals("http://192.168.1.50:1999/api/video/42", c.urlVideoSegment(42, congOverride = 1999))
+        assertEquals("http://192.168.1.50:1985/api/cameras", c.urlDanhSachCameraQuanLy())
+        assertEquals("http://192.168.1.50:1985/api/cameras/scan", c.urlQuetCameraLan())
+        assertEquals("http://192.168.1.50:1985/api/cameras/save", c.urlLuuCameraQuanLy())
+        assertEquals("http://192.168.1.50:1985/api/cameras/delete", c.urlXoaCameraQuanLy())
+        assertEquals("http://192.168.1.50:1985/api/cameras/rediscover", c.urlDoLaiIpCamera())
+    }
+
+    @Test
+    fun ten_hien_thi_camera_va_parse_danh_sach_quan_ly_dong() {
+        assertEquals("Nhà 1", tenHienThiCamera("nha_1"))
+        assertEquals("Nhà 2", tenHienThiCamera("nha_2"))
+        assertEquals("Cổng Nhà 1", tenHienThiCamera("nha_1", mapOf("nha_1" to "Cổng Nhà 1")))
+
+        val state = CameraRecorderState.gop(
+            CameraRecorderState(),
+            CameraTopic.STATE,
+            """{"recording_enabled":true,"camera_labels":{"nha_1":"Nhà 1"}}""",
+        )
+        assertEquals(mapOf("nha_1" to "Nhà 1"), state.cameraLabels)
+
+        val jsonCams = JSONObject(
+            """{
+                "ok": true,
+                "labels": {"nha_1": "Nhà 1"},
+                "cameras": [{
+                    "id": "nha_1",
+                    "name": "Nhà 1",
+                    "brand": "imou",
+                    "host": "192.168.1.188",
+                    "mac": "3C:EF:8C:AA:BB:01",
+                    "has_password": true,
+                    "ptz_enabled": true,
+                    "online": true
+                }]
+            }"""
+        )
+        val (cams, labels) = CameraPlaybackApi.phanTichDanhSachCameraQuanLy(jsonCams)
+        assertEquals(1, cams.size)
+        assertEquals("nha_1", cams[0].id)
+        assertEquals("Nhà 1", cams[0].name)
+        assertEquals("3C:EF:8C:AA:BB:01", cams[0].mac)
+        assertTrue(cams[0].hasPassword)
+        assertEquals(mapOf("nha_1" to "Nhà 1"), labels)
     }
 }

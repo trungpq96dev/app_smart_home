@@ -17,6 +17,14 @@ if str(THU_MUC_NAY) not in sys.path:
     sys.path.insert(0, str(THU_MUC_NAY))
 
 from api import MayChuPlayback, phan_tich_http_range
+from camera_manager import (
+    DiscoveredCamera,
+    ManagedCamera,
+    QuanLyCameraDong,
+    chuan_hoa_id_cam,
+    chuan_hoa_mac,
+    phan_tich_ws_discovery_xml,
+)
 from cau_hinh import CauHinhRecorder, khoang_ngay_vn, phan_tich_roi
 from db import CameraDb
 from detector import BoGomSuKien, BoLocChuyenDong, HopNguoi, loc_nms, loc_theo_roi
@@ -654,6 +662,148 @@ class TestOnvifPtzPrivacyVaMiniNvrApi(unittest.TestCase):
                 ) as r:
                     self.assertTrue(json.loads(r.read().decode("utf-8"))["ok"])
                 self.assertEqual(danh_sach_nguoi_quen(cfg.face_dir), [])
+            finally:
+                api.dung()
+                db.dong()
+
+
+class TestQuanLyCameraDongImou(unittest.TestCase):
+    def test_chuan_hoa_ten_nha_1_va_mac(self) -> None:
+        self.assertEqual(chuan_hoa_id_cam("Nhà 1"), "nha_1")
+        self.assertEqual(chuan_hoa_id_cam("Đường trước nhà 1"), "duong_truoc_nha_1")
+        self.assertEqual(chuan_hoa_id_cam("nha_1_sd"), "nha_1")
+        self.assertEqual(chuan_hoa_mac("3c-ef-8c-11-22-33"), "3C:EF:8C:11:22:33")
+        self.assertEqual(chuan_hoa_mac("00:00:00:00:00:00"), "")
+        self.assertEqual(chuan_hoa_mac("khong_hop_le"), "")
+
+    def test_phan_tich_ws_discovery_imou(self) -> None:
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+                    xmlns:w="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+                    xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery">
+          <s:Body><d:ProbeMatches><d:ProbeMatch>
+            <w:EndpointReference><w:Address>urn:uuid:imou-nha1-0001</w:Address></w:EndpointReference>
+            <d:Scopes>onvif://www.onvif.org/hardware/IPC-A32EP-L onvif://www.onvif.org/name/Imou</d:Scopes>
+            <d:XAddrs>http://192.168.1.145:80/onvif/device_service</d:XAddrs>
+          </d:ProbeMatch></d:ProbeMatches></s:Body>
+        </s:Envelope>"""
+        cam = phan_tich_ws_discovery_xml(xml)
+        self.assertIsNotNone(cam)
+        assert cam is not None
+        self.assertEqual(cam.ip, "192.168.1.145")
+        self.assertEqual(cam.onvif_uuid, "urn:uuid:imou-nha1-0001")
+        self.assertEqual(cam.brand_guess, "imou")
+        self.assertEqual(cam.model, "IPC-A32EP-L")
+
+    def test_tu_dong_do_ip_khi_mat_dien_doi_dhcp_va_khong_lo_mat_khau(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = CauHinhRecorder(data_dir=root / "data", api_port=0, api_user="u", api_pass="p")
+
+            go2rtc_calls: list[tuple[str, str]] = []
+            ptz_hosts: dict[str, str] = {}
+
+            state = {
+                "arp": {"192.168.1.105": "3C:EF:8C:AA:BB:01"},
+                "open_ips": {"192.168.1.105"},
+                "ws": [],
+            }
+
+            def fake_g2(method: str, path: str) -> tuple[int, str]:
+                go2rtc_calls.append((method, path))
+                return (200, "ok")
+
+            mgr = QuanLyCameraDong(
+                cfg=cfg,
+                go2rtc_http_fn=fake_g2,
+                arp_reader=lambda: dict(state["arp"]),
+                ws_discovery_fn=lambda: list(state["ws"]),
+                tcp_probe_fn=lambda ip, port, timeout=0.5: ip in state["open_ips"],
+                subnet_scanner_fn=lambda cidr, port: sorted(state["open_ips"]),
+                on_ptz_update=lambda c: ptz_hosts.__setitem__(c.id, c.host),
+                on_ptz_delete=lambda cid: ptz_hosts.pop(cid, None),
+            )
+
+            # 1. Thêm Imou "Nhà 1" chỉ với IP hiện tại -> tự khóa MAC từ ARP và đẩy HD+SD sang go2rtc
+            kq = mgr.luu_camera(
+                {
+                    "name": "Nhà 1",
+                    "brand": "imou",
+                    "host": "192.168.1.105",
+                    "password": "SAFE@123",
+                    "ptz_enabled": True,
+                }
+            )
+            self.assertTrue(kq["ok"])
+            self.assertEqual(kq["camera"]["id"], "nha_1")
+            self.assertEqual(kq["camera"]["name"], "Nhà 1")
+            self.assertEqual(kq["camera"]["mac"], "3C:EF:8C:AA:BB:01")
+            self.assertTrue(kq["camera"]["has_password"])
+            self.assertNotIn("password", kq["camera"])
+            self.assertEqual(ptz_hosts.get("nha_1"), "192.168.1.105")
+            self.assertEqual(mgr.bang_nhan_hien_thi(), {"nha_1": "Nhà 1"})
+            self.assertTrue(any("name=nha_1&" in p and "subtype%3D0" in p for m, p in go2rtc_calls if m == "PUT"))
+            self.assertTrue(any("name=nha_1_sd&" in p and "subtype%3D1" in p for m, p in go2rtc_calls if m == "PUT"))
+
+            # 2. Giả lập mất điện bật lại: router cấp IP cũ .105 cho thiết bị khác (lệch MAC),
+            #    còn cam Imou "Nhà 1" nhận IP mới .188!
+            go2rtc_calls.clear()
+            state["arp"] = {
+                "192.168.1.105": "AA:BB:CC:DD:EE:99",
+                "192.168.1.188": "3C:EF:8C:AA:BB:01",
+            }
+            state["open_ips"] = {"192.168.1.105", "192.168.1.188"}
+
+            kq_ip = mgr.tu_dong_cap_nhat_ip()
+            self.assertTrue(kq_ip["ok"])
+            self.assertEqual(len(kq_ip["updated"]), 1)
+            self.assertEqual(kq_ip["updated"][0]["old_ip"], "192.168.1.105")
+            self.assertEqual(kq_ip["updated"][0]["new_ip"], "192.168.1.188")
+            self.assertEqual(mgr.lay_cam("nha_1").host, "192.168.1.188")
+            self.assertEqual(ptz_hosts.get("nha_1"), "192.168.1.188")
+            self.assertTrue(any("192.168.1.188" in p for m, p in go2rtc_calls if m == "PUT"))
+
+            # 3. Kiểm tra HTTP API /api/cameras, /api/cameras/scan, /api/cameras/save, /api/cameras/delete
+            db = CameraDb(cfg.data_dir / "index.db")
+            st = QuanLyLuuTru(cfg, db)
+            api = MayChuPlayback(
+                cfg=cfg,
+                db=db,
+                storage=st,
+                cameras_list_cb=lambda: {"ok": True, "cameras": mgr.danh_sach_cong_khai(), "labels": mgr.bang_nhan_hien_thi()},
+                cameras_scan_cb=mgr.quet_lan_camera,
+                cameras_save_cb=mgr.luu_camera,
+                cameras_delete_cb=mgr.xoa_camera,
+                cameras_rediscover_cb=lambda: mgr.tu_dong_cap_nhat_ip(bat_buoc_quet=True),
+            )
+            port = api.bat_dau()
+            try:
+                hdr = {
+                    "Authorization": "Basic " + base64.b64encode(b"u:p").decode("ascii"),
+                    "Content-Type": "application/json",
+                }
+                base = f"http://127.0.0.1:{port}"
+
+                with urllib.request.urlopen(urllib.request.Request(f"{base}/api/cameras", headers=hdr)) as r:
+                    ds = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(ds["labels"], {"nha_1": "Nhà 1"})
+                self.assertEqual(ds["cameras"][0]["host"], "192.168.1.188")
+                self.assertNotIn("password", ds["cameras"][0])
+
+                with urllib.request.urlopen(
+                    urllib.request.Request(f"{base}/api/cameras/scan", data=b"{}", headers=hdr, method="POST")
+                ) as r:
+                    scan = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(scan["ok"])
+                self.assertTrue(any(f["ip"] == "192.168.1.188" and f["already_added_id"] == "nha_1" for f in scan["found"]))
+
+                del_body = json.dumps({"id": "nha_1"}).encode("utf-8")
+                with urllib.request.urlopen(
+                    urllib.request.Request(f"{base}/api/cameras/delete", data=del_body, headers=hdr, method="POST")
+                ) as r:
+                    dres = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(dres["ok"])
+                self.assertEqual(mgr.danh_sach_cong_khai(), [])
             finally:
                 api.dung()
                 db.dong()

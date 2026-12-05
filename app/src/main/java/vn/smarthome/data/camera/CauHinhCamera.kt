@@ -132,6 +132,21 @@ data class CauHinhCamera(
     fun urlTts(text: String, congOverride: Int? = null): String =
         gocGhiHinh(congOverride) + "/api/tts?text=" + Uri.encode(text)
 
+    fun urlDanhSachCameraQuanLy(congOverride: Int? = null): String =
+        gocGhiHinh(congOverride) + "/api/cameras"
+
+    fun urlQuetCameraLan(congOverride: Int? = null): String =
+        gocGhiHinh(congOverride) + "/api/cameras/scan"
+
+    fun urlLuuCameraQuanLy(congOverride: Int? = null): String =
+        gocGhiHinh(congOverride) + "/api/cameras/save"
+
+    fun urlXoaCameraQuanLy(congOverride: Int? = null): String =
+        gocGhiHinh(congOverride) + "/api/cameras/delete"
+
+    fun urlDoLaiIpCamera(congOverride: Int? = null): String =
+        gocGhiHinh(congOverride) + "/api/cameras/rediscover"
+
     /**
      * Chon luong phu `_sd` (H.264) cho WebView tren Tab A7 Lite neu go2rtc co khai bao song song
      * luong chinh (HD) va luong phu (`<ten>_sd`), tranh den hinh H.265 va tiet kiem RAM.

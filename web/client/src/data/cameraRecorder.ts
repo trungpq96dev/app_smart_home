@@ -132,6 +132,56 @@ export interface KetQuaLenhCam {
   message: string;
 }
 
+export interface ManagedCameraInfo {
+  id: string;
+  name: string;
+  brand: 'imou' | 'ezviz' | 'rtsp';
+  host: string;
+  mac: string;
+  onvifUuid: string;
+  rtspPort: number;
+  onvifPort: number;
+  user: string;
+  hasPassword: boolean;
+  rtspMainPath: string;
+  rtspSubPath: string;
+  transcodeSdH264: boolean;
+  ptzEnabled: boolean;
+  indoor: boolean;
+  online: boolean;
+  lastIpSyncTs: number;
+}
+
+export interface ScannedLanCamera {
+  ip: string;
+  mac: string;
+  onvifUuid: string;
+  rtspPort: number;
+  onvifPort: number;
+  brandGuess: 'imou' | 'ezviz' | 'rtsp';
+  model: string;
+  source: string;
+  alreadyAddedId: string | null;
+}
+
+export interface SaveCameraPayload {
+  id?: string;
+  name: string;
+  brand: 'imou' | 'ezviz' | 'rtsp';
+  host: string;
+  mac?: string;
+  onvif_uuid?: string;
+  rtsp_port?: number;
+  onvif_port?: number;
+  user?: string;
+  password?: string;
+  rtsp_main_path?: string;
+  rtsp_sub_path?: string;
+  transcode_sd_h264?: boolean;
+  ptz_enabled?: boolean;
+  indoor?: boolean;
+}
+
 export interface CameraRecorderState {
   online: boolean | null;
   recordingEnabled: boolean | null;
@@ -141,6 +191,7 @@ export interface CameraRecorderState {
   homeMode: string;
   ptzCameras: string[];
   indoorCameras: string[];
+  cameraLabels: Record<string, string>;
   telegramEnabled: boolean;
   driveEnabled: boolean;
   apiPort: number | null;
@@ -168,6 +219,7 @@ export function createEmptyCameraRecorderState(): CameraRecorderState {
     homeMode: 'home',
     ptzCameras: [],
     indoorCameras: [],
+    cameraLabels: {},
     telegramEnabled: false,
     driveEnabled: false,
     apiPort: null,
@@ -255,6 +307,15 @@ export function gopCameraRecorder(
       const indoorList = Array.isArray(o.indoor_cameras)
         ? o.indoor_cameras.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
         : null;
+      let labelsMap: Record<string, string> | null = null;
+      if (o.camera_labels && typeof o.camera_labels === 'object' && !Array.isArray(o.camera_labels)) {
+        labelsMap = {};
+        for (const [k, v] of Object.entries(o.camera_labels as Record<string, unknown>)) {
+          if (typeof v === 'string' && v.trim()) {
+            labelsMap[k.trim()] = v.trim();
+          }
+        }
+      }
       return {
         ...cur,
         online: cur.online ?? true,
@@ -268,6 +329,7 @@ export function gopCameraRecorder(
         homeMode: typeof o.home_mode === 'string' && o.home_mode.trim() ? o.home_mode.trim() : cur.homeMode,
         ptzCameras: ptzList !== null ? ptzList : cur.ptzCameras,
         indoorCameras: indoorList !== null ? indoorList : cur.indoorCameras,
+        cameraLabels: labelsMap !== null ? labelsMap : cur.cameraLabels,
         telegramEnabled: Boolean(o.telegram_enabled),
         driveEnabled: Boolean(o.drive_enabled),
         apiPort: rawPort >= 1 && rawPort <= 65535 ? rawPort : null,
@@ -901,6 +963,200 @@ export const CameraPlaybackClient = {
       };
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : 'Lỗi đổi chế độ camera.' };
+    }
+  },
+
+  async taiDanhSachCameraQuanLy(
+    apiPort?: number | null,
+  ): Promise<{ ok: boolean; cameras: ManagedCameraInfo[]; labels: Record<string, string>; error?: string }> {
+    const qs = new URLSearchParams();
+    if (typeof apiPort === 'number' && apiPort >= 1 && apiPort <= 65535) qs.set('port', String(apiPort));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const resp = await fetch(`/api/camera/recorder/cameras${q}`, { credentials: 'same-origin' });
+      const json = (await resp.json()) as Record<string, unknown>;
+      if (!resp.ok || json.ok === false) {
+        return {
+          ok: false,
+          cameras: [],
+          labels: {},
+          error: typeof json.error === 'string' ? json.error : 'Không đọc được danh sách camera quản lý.',
+        };
+      }
+      const rawCams = Array.isArray(json.cameras) ? json.cameras : [];
+      const cameras: ManagedCameraInfo[] = rawCams
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((c) => {
+          const b = String(c.brand ?? 'imou').toLowerCase();
+          return {
+            id: String(c.id ?? ''),
+            name: String(c.name ?? c.id ?? ''),
+            brand: b === 'imou' || b === 'ezviz' ? b : 'rtsp',
+            host: String(c.host ?? ''),
+            mac: String(c.mac ?? ''),
+            onvifUuid: String(c.onvif_uuid ?? ''),
+            rtspPort: typeof c.rtsp_port === 'number' ? c.rtsp_port : 554,
+            onvifPort: typeof c.onvif_port === 'number' ? c.onvif_port : 80,
+            user: String(c.user ?? 'admin'),
+            hasPassword: Boolean(c.has_password),
+            rtspMainPath: String(c.rtsp_main_path ?? '/cam/realmonitor?channel=1&subtype=0'),
+            rtspSubPath: String(c.rtsp_sub_path ?? '/cam/realmonitor?channel=1&subtype=1'),
+            transcodeSdH264: Boolean(c.transcode_sd_h264),
+            ptzEnabled: Boolean(c.ptz_enabled),
+            indoor: Boolean(c.indoor),
+            online: Boolean(c.online),
+            lastIpSyncTs: typeof c.last_ip_sync_ts === 'number' ? c.last_ip_sync_ts : 0,
+          };
+        })
+        .filter((c) => c.id.length > 0);
+      const labels: Record<string, string> = {};
+      if (json.labels && typeof json.labels === 'object') {
+        for (const [k, v] of Object.entries(json.labels as Record<string, unknown>)) {
+          if (typeof v === 'string' && v.trim()) labels[k] = v.trim();
+        }
+      }
+      return { ok: true, cameras, labels };
+    } catch (err) {
+      return {
+        ok: false,
+        cameras: [],
+        labels: {},
+        error: err instanceof Error ? err.message : 'Lỗi kết nối đầu ghi camera.',
+      };
+    }
+  },
+
+  async quetCameraLan(
+    apiPort?: number | null,
+  ): Promise<{ ok: boolean; found: ScannedLanCamera[]; message: string }> {
+    const qs = new URLSearchParams();
+    if (typeof apiPort === 'number' && apiPort >= 1 && apiPort <= 65535) qs.set('port', String(apiPort));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const resp = await fetch(`/api/camera/recorder/cameras/scan${q}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const json = (await resp.json()) as Record<string, unknown>;
+      const raw = Array.isArray(json.found) ? json.found : [];
+      const found: ScannedLanCamera[] = raw
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((f) => {
+          const b = String(f.brand_guess ?? 'rtsp').toLowerCase();
+          return {
+            ip: String(f.ip ?? ''),
+            mac: String(f.mac ?? ''),
+            onvifUuid: String(f.onvif_uuid ?? ''),
+            rtspPort: typeof f.rtsp_port === 'number' ? f.rtsp_port : 554,
+            onvifPort: typeof f.onvif_port === 'number' ? f.onvif_port : 80,
+            brandGuess: b === 'imou' || b === 'ezviz' ? b : 'rtsp',
+            model: String(f.model ?? ''),
+            source: String(f.source ?? 'lan'),
+            alreadyAddedId: typeof f.already_added_id === 'string' ? f.already_added_id : null,
+          };
+        })
+        .filter((f) => f.ip.length > 0);
+      return {
+        ok: Boolean(resp.ok && json.ok !== false),
+        found,
+        message:
+          typeof json.message === 'string' && json.message
+            ? json.message
+            : typeof json.error === 'string' && json.error
+              ? json.error
+              : `Tìm thấy ${found.length} camera.`,
+      };
+    } catch (err) {
+      return { ok: false, found: [], message: err instanceof Error ? err.message : 'Lỗi quét LAN.' };
+    }
+  },
+
+  async luuCameraQuanLy(
+    payload: SaveCameraPayload,
+    apiPort?: number | null,
+  ): Promise<{ ok: boolean; message: string }> {
+    const qs = new URLSearchParams();
+    if (typeof apiPort === 'number' && apiPort >= 1 && apiPort <= 65535) qs.set('port', String(apiPort));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const resp = await fetch(`/api/camera/recorder/cameras/save${q}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await resp.json()) as Record<string, unknown>;
+      const ok = Boolean(resp.ok && json.ok);
+      return {
+        ok,
+        message:
+          typeof json.message === 'string' && json.message
+            ? json.message
+            : typeof json.error === 'string' && json.error
+              ? json.error
+              : ok
+                ? 'Đã lưu camera.'
+                : 'Không lưu được camera.',
+      };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Lỗi lưu camera.' };
+    }
+  },
+
+  async xoaCameraQuanLy(id: string, apiPort?: number | null): Promise<{ ok: boolean; message: string }> {
+    const qs = new URLSearchParams();
+    if (typeof apiPort === 'number' && apiPort >= 1 && apiPort <= 65535) qs.set('port', String(apiPort));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const resp = await fetch(`/api/camera/recorder/cameras/delete${q}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const json = (await resp.json()) as Record<string, unknown>;
+      const ok = Boolean(resp.ok && json.ok);
+      return {
+        ok,
+        message:
+          typeof json.message === 'string' && json.message
+            ? json.message
+            : typeof json.error === 'string' && json.error
+              ? json.error
+              : ok
+                ? 'Đã xóa camera.'
+                : 'Không xóa được camera.',
+      };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Lỗi xóa camera.' };
+    }
+  },
+
+  async doLaiIpCamera(apiPort?: number | null): Promise<{ ok: boolean; message: string }> {
+    const qs = new URLSearchParams();
+    if (typeof apiPort === 'number' && apiPort >= 1 && apiPort <= 65535) qs.set('port', String(apiPort));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      const resp = await fetch(`/api/camera/recorder/cameras/rediscover${q}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const json = (await resp.json()) as Record<string, unknown>;
+      return {
+        ok: Boolean(resp.ok && json.ok !== false),
+        message:
+          typeof json.message === 'string' && json.message
+            ? json.message
+            : typeof json.error === 'string' && json.error
+              ? json.error
+              : 'Đã kiểm tra lại IP camera.',
+      };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Lỗi dò lại IP camera.' };
     }
   },
 };

@@ -25,8 +25,8 @@ android {
         applicationId = "vn.smarthome"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.9.16"
+        versionCode = 39
+        versionName = "0.9.17"
         resourceConfigurations += listOf("vi", "en")
     }
 

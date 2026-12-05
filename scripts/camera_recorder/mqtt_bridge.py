@@ -41,6 +41,7 @@ def tao_payload_state(
     home_mode: str = "home",
     ptz_cameras: list[str] | None = None,
     indoor_cameras: list[str] | None = None,
+    camera_labels: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     return {
         "recording_enabled": bool(cfg.recording_enabled),
@@ -50,6 +51,7 @@ def tao_payload_state(
         "home_mode": str(home_mode),
         "ptz_cameras": list(ptz_cameras or []),
         "indoor_cameras": list(indoor_cameras or []),
+        "camera_labels": dict(camera_labels or {}),
         "telegram_enabled": bool(cfg.tg_enabled),
         "drive_enabled": bool(cfg.drive_enabled),
         "api_port": int(cfg.api_port),

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
@@ -97,6 +98,7 @@ import vn.smarthome.data.camera.TrangThaiCam
 import vn.smarthome.data.camera.dinhDangGioVn
 import vn.smarthome.ui.components.Dot
 import vn.smarthome.ui.components.FlatButton
+import vn.smarthome.ui.components.HopThoaiQuanLyCamera
 import vn.smarthome.ui.components.ImagePlaceholder
 import vn.smarthome.ui.components.KhungQuanLyKhuonMat
 import vn.smarthome.ui.components.LuongCamera
@@ -151,6 +153,7 @@ fun CameraScreen(
     onDatRiengTu: (Boolean) -> Unit = {},
     onDatCheDoNha: (String) -> Unit = {},
     onDocThuChao: (String) -> Unit = {},
+    onYeuCauPinAdmin: (String, () -> Unit) -> Unit = { _, fn -> fn() },
 ) {
     val cam = state.cameras.getOrNull(state.selectedCamera) ?: state.cameras.firstOrNull()
     val stamp = rememberCameraStamp()
@@ -160,6 +163,7 @@ fun CameraScreen(
     var lanTai by remember { mutableIntStateOf(0) }
     var cheDo by rememberSaveable { mutableStateOf(CheDoManCam.TRUC_TIEP) }
     var hienBangPtz by rememberSaveable { mutableStateOf(false) }
+    var moQuanLyCam by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
 
@@ -202,6 +206,34 @@ fun CameraScreen(
             Spacer(Modifier.width(6.dp))
             Rec247StatusPill(cameraRecorder, luongThat, trangThaiCam)
             Spacer(Modifier.width(6.dp))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SH.Blue.tint(0.18f))
+                    .border(Dim.BorderWidth, SH.Blue.tint(0.55f), RoundedCornerShape(8.dp))
+                    .clickable {
+                        onYeuCauPinAdmin("Thêm / Quản lý camera LAN") {
+                            moQuanLyCam = true
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = "Thêm camera",
+                    tint = SH.Blue,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    "Thêm cam",
+                    style = SHType.Caption,
+                    color = SH.Blue,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             RoundIconButton(Icons.Filled.Refresh, { onDoLai(); lanTai++ })
             RoundIconButton(
                 Icons.Filled.Settings,
@@ -307,6 +339,19 @@ fun CameraScreen(
                 )
             }
         }
+    }
+
+    if (moQuanLyCam) {
+        HopThoaiQuanLyCamera(
+            cauHinhCamera = cauHinhCamera,
+            apiPort = cameraRecorder.apiPort,
+            onDong = { moQuanLyCam = false },
+            onDaThayDoi = {
+                onDoLai()
+                lanTai++
+            },
+            onNotice = onNotice,
+        )
     }
 }
 

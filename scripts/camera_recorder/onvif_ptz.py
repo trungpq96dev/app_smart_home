@@ -310,11 +310,26 @@ class QuanLyPtzOnvif:
         return cfg.indoor
 
     def trang_thai_tom_tat(self) -> dict[str, Any]:
+        with self._lock:
+            keys = sorted(self.cameras.keys())
+            indoor = sorted(k for k, v in self.cameras.items() if v.indoor)
         return {
             "privacy_mode": self.privacy_mode,
-            "ptz_cameras": sorted(self.cameras.keys()),
-            "indoor_cameras": sorted(k for k, v in self.cameras.items() if v.indoor),
+            "ptz_cameras": keys,
+            "indoor_cameras": indoor,
         }
+
+    def cap_nhat_cam(self, cfg: CauHinhOnvifCam) -> None:
+        """Thêm hoặc cập nhật nóng thông số ONVIF (khi thêm cam mới hoặc cam đổi IP DHCP)."""
+        with self._lock:
+            self.cameras[cfg.camera] = cfg
+
+    def xoa_cam(self, camera: str) -> None:
+        """Gỡ camera khỏi danh sách điều khiển ONVIF PTZ."""
+        c = camera.strip()
+        self._huy_hen_dung(c)
+        with self._lock:
+            self.cameras.pop(c, None)
 
     def di_chuyen(
         self,

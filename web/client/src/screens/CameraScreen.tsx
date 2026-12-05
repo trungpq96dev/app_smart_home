@@ -19,6 +19,7 @@ import {
   History,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Rewind,
   Settings,
@@ -37,6 +38,7 @@ import {
   StatusPill,
   TrangThaiCameraPill,
 } from '../components/Common.js';
+import { HopThoaiQuanLyCamera } from '../components/HopThoaiQuanLyCamera.js';
 import { KhungQuanLyKhuonMat } from '../components/KhungQuanLyKhuonMat.js';
 import { LuongCamera } from '../components/LuongCamera.js';
 import {
@@ -86,6 +88,7 @@ function formatCameraStamp(nowMs: number): string {
 export function CameraScreen() {
   const {
     cameras,
+    danhSachLuongGo2rtc,
     selectedCameraIndex,
     selectCamera,
     cameraStatus,
@@ -101,16 +104,28 @@ export function CameraScreen() {
     nowMs,
     taiDanhSachCamera,
     navigateDest,
+    requireAdminPin,
     showToast,
   } = useSmartHome();
 
   const [cheDo, setCheDo] = useState<CheDoManCam>('TRUC_TIEP');
   const [lanTai, setLanTai] = useState(0);
+  const [moQuanLyCam, setMoQuanLyCam] = useState(false);
 
   const cam = cameras[selectedCameraIndex] ?? cameras[0] ?? null;
   const cameraConfigured = config.camera.host.trim().length > 0 && config.camera.cong >= 1;
   const luongThat = cameraConfigured && cam?.luong ? cam.luong : null;
+  const luongPhat =
+    luongThat && !luongThat.endsWith('_sd') && danhSachLuongGo2rtc.includes(`${luongThat}_sd`)
+      ? `${luongThat}_sd`
+      : luongThat;
   const stamp = formatCameraStamp(nowMs);
+
+  const moHopThoaiThemCam = () => {
+    requireAdminPin('Thêm / Quản lý camera LAN', () => {
+      setMoQuanLyCam(true);
+    });
+  };
 
   return (
     <div className="flex flex-col gap-2.5 lg:h-full lg:overflow-hidden">
@@ -162,6 +177,15 @@ export function CameraScreen() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={moHopThoaiThemCam}
+            title="Thêm / Quản lý camera Imou, Ezviz không cần IP tĩnh"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#4F8BFF]/50 bg-[#4F8BFF]/15 px-2.5 py-1.5 text-xs font-semibold text-[#93C5FD] hover:bg-[#4F8BFF]/25 transition-colors cursor-pointer"
+          >
+            <Plus size={14} />
+            <span>Thêm cam</span>
+          </button>
           <RoundIconButton
             title="Dò lại luồng & làm mới"
             onClick={() => {
@@ -216,6 +240,7 @@ export function CameraScreen() {
             <KhungCheDoTrucTiep
               cam={cam}
               luongThat={luongThat}
+              luongPhat={luongPhat}
               cameraHost={config.camera.host}
               trangThaiCam={cameraStatus}
               cameraRecorder={cameraRecorder}
@@ -260,6 +285,16 @@ export function CameraScreen() {
           )}
         </div>
       </div>
+      <HopThoaiQuanLyCamera
+        open={moQuanLyCam}
+        apiPort={cameraRecorder.apiPort ?? config.camera.congGhiHinh}
+        onClose={() => setMoQuanLyCam(false)}
+        onChanged={() => {
+          void taiDanhSachCamera();
+          setLanTai((n) => n + 1);
+        }}
+        onNotice={(m, tone) => showToast(m, tone ?? 'info')}
+      />
     </div>
   );
 }
@@ -269,6 +304,7 @@ export function CameraScreen() {
 function KhungCheDoTrucTiep({
   cam,
   luongThat,
+  luongPhat,
   cameraHost,
   trangThaiCam,
   cameraRecorder,
@@ -286,6 +322,7 @@ function KhungCheDoTrucTiep({
 }: {
   cam: CameraFeed | null;
   luongThat: string | null;
+  luongPhat: string | null;
   cameraHost: string;
   trangThaiCam: TrangThaiCam;
   cameraRecorder: CameraRecorderState;
@@ -356,8 +393,8 @@ function KhungCheDoTrucTiep({
         ) : luongThat ? (
           <>
             <LuongCamera
-              key={`${luongThat}-${lanTai}`}
-              tenLuong={luongThat}
+              key={`${luongPhat ?? luongThat}-${lanTai}`}
+              tenLuong={luongPhat ?? luongThat}
               kichHoat
               fill
               onLoi={onNotice}

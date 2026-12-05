@@ -145,6 +145,8 @@ export function proxyCameraRecorderHttp(
     upstreamPath = '/api/face/unknown';
   } else if (method === 'GET' && subPath === '/ptz/presets') {
     upstreamPath = `/api/ptz/presets${queryStr ? `?${queryStr}` : ''}`;
+  } else if (method === 'GET' && subPath === '/cameras') {
+    upstreamPath = '/api/cameras';
   } else if (method === 'GET' && subPath === '/tts') {
     upstreamPath = `/api/tts${queryStr ? `?${queryStr}` : ''}`;
     timeoutMs = SNAPSHOT_TIMEOUT_MS;
@@ -153,7 +155,15 @@ export function proxyCameraRecorderHttp(
     timeoutMs = SNAPSHOT_TIMEOUT_MS;
   } else if (
     method === 'POST' &&
-    (subPath === '/ptz/move' ||
+    (subPath === '/cameras/scan' || subPath === '/cameras/rediscover')
+  ) {
+    upstreamPath = `/api${subPath}${queryStr ? `?${queryStr}` : ''}`;
+    timeoutMs = THUMB_TIMEOUT_MS;
+  } else if (
+    method === 'POST' &&
+    (subPath === '/cameras/save' ||
+      subPath === '/cameras/delete' ||
+      subPath === '/ptz/move' ||
       subPath === '/ptz/preset' ||
       subPath === '/privacy' ||
       subPath === '/home_mode' ||

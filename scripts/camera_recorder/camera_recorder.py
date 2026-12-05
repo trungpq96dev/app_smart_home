@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from api import MayChuPlayback
+from camera_manager import ManagedCamera, QuanLyCameraDong
 from cau_hinh import CauHinhRecorder
 from db import CameraDb
 from detector import BoNhanDienNguoiOnnx, LuongNhanDienCamera
@@ -33,7 +34,7 @@ from face_recognizer import (
     xoa_nguoi_quen,
 )
 from mqtt_bridge import CauNoiMqttCamera, tao_payload_state
-from onvif_ptz import QuanLyPtzOnvif, doc_danh_sach_onvif
+from onvif_ptz import CauHinhOnvifCam, QuanLyPtzOnvif, doc_danh_sach_onvif
 from recorder import LuongGhiCamera, MiniNvrClipper, chup_anh_ngay
 from storage import QuanLyLuuTru
 from telegram_notifier import TelegramNotifier
@@ -53,6 +54,12 @@ class DichVuCameraRecorder:
         self.clipper = MiniNvrClipper(cfg, self.db)
         self.ptz = QuanLyPtzOnvif(
             cameras=doc_danh_sach_onvif(cfg.onvif_cameras_json, cfg.onvif_config_path)
+        )
+        self.cam_manager = QuanLyCameraDong(
+            cfg=cfg,
+            storage_path=cfg.managed_cameras_path,
+            on_ptz_update=self._cap_nhat_onvif_tu_cam_quan_ly,
+            on_ptz_delete=self.ptz.xoa_cam,
         )
         self.home_mode = cfg.home_mode if cfg.home_mode in ("home", "away", "sleep") else "home"
 
@@ -85,6 +92,7 @@ class DichVuCameraRecorder:
             chup_anh_cb=self.chup_anh_va_luu,
             trang_thai_cb=lambda: {
                 "cameras": self._anh_chup_trang_thai_cam(),
+                "camera_labels": self.cam_manager.bang_nhan_hien_thi(),
                 "privacy_mode": self.ptz.privacy_mode,
                 "home_mode": self.home_mode,
             },
@@ -99,8 +107,62 @@ class DichVuCameraRecorder:
             face_enroll_upload_cb=self.them_mat_tu_anh,
             face_delete_cb=self.xoa_mat_nguoi_quen,
             tts_cb=self.tts.tao_mp3,
+            cameras_list_cb=self.lay_danh_sach_cam_quan_ly,
+            cameras_scan_cb=self.cam_manager.quet_lan_camera,
+            cameras_save_cb=self.luu_cam_quan_ly,
+            cameras_delete_cb=self.xoa_cam_quan_ly,
+            cameras_rediscover_cb=self.do_lai_ip_cam_quan_ly,
         )
         self._chay = True
+
+    def _cap_nhat_onvif_tu_cam_quan_ly(self, cam: ManagedCamera) -> None:
+        if not cam.host or not cam.ptz_enabled:
+            return
+        self.ptz.cap_nhat_cam(
+            CauHinhOnvifCam(
+                camera=cam.id,
+                host=cam.host,
+                port=cam.onvif_port,
+                user=cam.user,
+                password=cam.password,
+                indoor=cam.indoor,
+            )
+        )
+
+    def lay_danh_sach_cam_quan_ly(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "cameras": self.cam_manager.danh_sach_cong_khai(),
+            "labels": self.cam_manager.bang_nhan_hien_thi(),
+        }
+
+    def luu_cam_quan_ly(self, data: dict[str, Any]) -> dict[str, Any]:
+        kq = self.cam_manager.luu_camera(data)
+        if kq.get("ok"):
+            self.dong_bo_danh_sach_camera()
+            self.mqtt.phat_state()
+        return kq
+
+    def xoa_cam_quan_ly(self, cam_id: str) -> dict[str, Any]:
+        kq = self.cam_manager.xoa_camera(cam_id)
+        if kq.get("ok"):
+            cid = str(kq.get("id", cam_id)).strip()
+            with self._lock_cam:
+                rec = self.recorders.pop(cid, None)
+                det = self.detectors.pop(cid, None)
+            if det is not None:
+                det.dung()
+            if rec is not None:
+                rec.dung()
+            self.mqtt.phat_state()
+        return kq
+
+    def do_lai_ip_cam_quan_ly(self) -> dict[str, Any]:
+        kq = self.cam_manager.tu_dong_cap_nhat_ip(bat_buoc_quet=True)
+        self.cam_manager.dong_bo_tat_ca_vao_go2rtc()
+        self.dong_bo_danh_sach_camera()
+        self.mqtt.phat_state()
+        return kq
 
     def _danh_sach_ten_cam(self) -> list[str]:
         with self._lock_cam:
@@ -187,6 +249,7 @@ class DichVuCameraRecorder:
             home_mode=self.home_mode,
             ptz_cameras=ptz_info["ptz_cameras"],
             indoor_cameras=ptz_info["indoor_cameras"],
+            camera_labels=self.cam_manager.bang_nhan_hien_thi(),
         )
 
     def _khi_nhan_dien_mat(self, ev: SuKienChaoMat, gui_canh_bao_tu_xa: bool) -> None:
@@ -293,9 +356,15 @@ class DichVuCameraRecorder:
         }
 
     def dong_bo_danh_sach_camera(self) -> None:
-        ds = self.cfg.do_danh_sach_cam_go2rtc()
-        if not ds:
+        hien_co = set(self.cfg.do_danh_sach_cam_go2rtc())
+        # Đảm bảo mọi camera quản lý động (Imou/Ezviz) đều đã đăng ký sang go2rtc
+        da_day = self.cam_manager.dong_bo_tat_ca_vao_go2rtc(hien_co_go2rtc=hien_co)
+        ds_goc = self.cfg.do_danh_sach_cam_go2rtc() if da_day > 0 else sorted(hien_co)
+        if not ds_goc:
             return
+        tap = set(ds_goc)
+        # Bỏ luồng phụ `_sd` khi đã có luồng chính HD để tránh ghi hình & chạy YOLO 2 lần trên 1 cam
+        ds = [c for c in ds_goc if not (c.endswith("_sd") and c[:-3] in tap)]
         with self._lock_cam:
             for cam in ds:
                 if cam in self.recorders:
@@ -326,8 +395,14 @@ class DichVuCameraRecorder:
         self.api.bat_dau()
         self.mqtt.bat_dau()
         self.face_worker.bat_dau()
+        # Khởi động: đồng bộ lại toàn bộ camera quản lý động (Imou/Ezviz) vào go2rtc & PTZ
+        try:
+            self.cam_manager.dong_bo_tat_ca_vao_go2rtc()
+        except Exception as e:
+            log.warning("Lỗi đồng bộ camera quản lý lúc khởi động: %s", e)
 
         lan_do_cam = 0.0
+        lan_do_ip = 0.0
         lan_upload_drive = 0.0
         lan_don_qua_han = 0.0
         lan_phat_mqtt = 0.0
@@ -335,10 +410,21 @@ class DichVuCameraRecorder:
         while self._chay:
             now = time.monotonic()
 
-            # 1. Dò lại danh sách camera từ go2rtc mỗi 60s (nếu người dùng thêm cam mới trong go2rtc.yaml)
+            # 1. Dò lại danh sách camera từ go2rtc mỗi 60s (nếu người dùng thêm cam mới hoặc go2rtc khởi động lại)
             if now - lan_do_cam >= 60.0 or not self.recorders:
                 self.dong_bo_danh_sach_camera()
                 lan_do_cam = now
+
+            # 1b. Tự kiểm tra & dò lại IP mới theo MAC/ONVIF mỗi 45s (khi mất điện DHCP đổi IP)
+            if now - lan_do_ip >= 45.0:
+                try:
+                    kq_ip = self.cam_manager.tu_dong_cap_nhat_ip(bat_buoc_quet=False)
+                    if kq_ip.get("updated"):
+                        self.dong_bo_danh_sach_camera()
+                        self.mqtt.phat_state()
+                except Exception as e:
+                    log.warning("Lỗi tự kiểm tra IP camera động: %s", e)
+                lan_do_ip = now
 
             # 2. Đẩy nền lên Google Drive 5TB + dọn Hot Cache 10 GB mỗi 3s
             if now - lan_upload_drive >= 3.0:

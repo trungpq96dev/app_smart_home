@@ -45,6 +45,7 @@ import vn.smarthome.data.camera.FaceGreetLogic
 import vn.smarthome.data.camera.Go2rtc
 import vn.smarthome.data.camera.QuyetDinhChao
 import vn.smarthome.data.camera.TrangThaiCam
+import vn.smarthome.data.camera.tenHienThiCamera
 import java.time.ZonedDateTime
 import java.time.ZoneId
 import vn.smarthome.data.thoitiet.CauHinhThoiTiet
@@ -559,6 +560,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _danhSachLuongGo2rtc = MutableStateFlow<List<String>>(emptyList())
     val danhSachLuongGo2rtc: StateFlow<List<String>> = _danhSachLuongGo2rtc.asStateFlow()
 
+    /** Anh xa ten hien thi tieng Viet (`nha_1` -> "Nhà 1") doc tu camera_recorder. */
+    private val _nhanCameraQuanLy = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Su kien chao khuon mat / khach la dang hien thi tren man hinh (tu an sau 5s / 10s). */
     private val _chaoMatHienTai = MutableStateFlow<Pair<FaceGreetEvent, QuyetDinhChao>?>(null)
     val chaoMatHienTai: StateFlow<Pair<FaceGreetEvent, QuyetDinhChao>?> = _chaoMatHienTai.asStateFlow()
@@ -801,6 +805,29 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // phat TTS tieng Viet / ting-tong va hien banner 5s (nguoi quen) hoac popup 10s (nguoi la).
         viewModelScope.launch {
             mqtt.faceGreet.collect { ev -> xuLyChaoKhuonMat(ev) }
+        }
+        // Khi camera_recorder phat ten hien thi tieng Viet moi (vd: nha_1 -> "Nhà 1") -> cap nhat ten luong ngay
+        viewModelScope.launch {
+            mqtt.cameraRec.collect { rec ->
+                if (rec.cameraLabels.isNotEmpty()) {
+                    capNhatTenHienThiCameras()
+                }
+            }
+        }
+    }
+
+    private fun bangNhanCameraHienTai(): Map<String, String> =
+        _nhanCameraQuanLy.value + cameraRecorder.value.cameraLabels
+
+    private fun capNhatTenHienThiCameras() {
+        val labels = bangNhanCameraHienTai()
+        _state.update { s ->
+            val moi = s.cameras.map { cam ->
+                val luong = cam.luong ?: return@map cam
+                val tenMoi = tenHienThiCamera(luong, labels)
+                if (tenMoi == cam.name) cam else cam.copy(name = tenMoi)
+            }
+            if (moi == s.cameras) s else s.copy(cameras = moi)
         }
     }
 
@@ -1057,15 +1084,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     // Gom cap luong HD & SD (`cua_chinh` + `cua_chinh_sd`) thanh 1 muc camera duy nhat
                     val tap = ten.toSet()
                     val hienThi = ten.filterNot { it.endsWith("_sd") && it.removeSuffix("_sd") in tap }
+                    val labels = bangNhanCameraHienTai()
                     _trangThaiCam.value = TrangThaiCam.Co(hienThi.size)
                     _state.update { s ->
+                        val dsMoi = hienThi.map { t ->
+                            CameraFeed(
+                                id = t,
+                                name = tenHienThiCamera(t, labels),
+                                icon = Icons.Filled.Videocam,
+                                accent = SH.Blue,
+                                luong = t,
+                            )
+                        }
                         s.copy(
-                            cameras = hienThi.map { t ->
-                                CameraFeed(id = t, name = t, icon = Icons.Filled.Videocam,
-                                    accent = SH.Blue, luong = t)
-                            },
-                            selectedCamera = 0,
+                            cameras = dsMoi,
+                            selectedCamera = s.selectedCamera.coerceIn(0, (dsMoi.size - 1).coerceAtLeast(0)),
                         )
+                    }
+                    // Hoi them nhan tieng Viet tu camera_recorder (:1985) de hien ngay ke ca khi MQTT chua ve
+                    viewModelScope.launch {
+                        CameraPlaybackApi.taiDanhSachCameraQuanLy(c, cameraRecorder.value.apiPort)
+                            .onSuccess { (_, apiLabels) ->
+                                if (apiLabels.isNotEmpty()) {
+                                    _nhanCameraQuanLy.value = apiLabels
+                                    capNhatTenHienThiCameras()
+                                }
+                            }
                     }
                 }
             }

@@ -162,6 +162,8 @@ class CauHinhRecorder:
     clip_retention_days: int = 14
     onvif_cameras_json: str = ""
     onvif_config_path: Path = Path("/data/onvif_cameras.json")
+    managed_cameras_path: Path = Path("/data/managed_cameras.json")
+    lan_subnet: str = ""
     home_mode: str = "home"
 
     # HTTP Playback API cho Tablet SmartHomeApp
@@ -254,6 +256,8 @@ class CauHinhRecorder:
             clip_retention_days=max(1, _int("CLIP_RETENTION_DAYS", 14)),
             onvif_cameras_json=_str("ONVIF_CAMERAS_JSON", ""),
             onvif_config_path=Path(_str("ONVIF_CONFIG_PATH", str(data_dir / "onvif_cameras.json"))),
+            managed_cameras_path=Path(_str("MANAGED_CAMERAS_PATH", str(data_dir / "managed_cameras.json"))),
+            lan_subnet=_str("LAN_SUBNET", ""),
             home_mode=_str("HOME_MODE", "home").lower(),
             api_host=_str("API_HOST", "0.0.0.0"),
             api_port=_int("API_PORT", 1985),
