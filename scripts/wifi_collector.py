@@ -48,7 +48,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("wifi")
 
-ROUTER_IP = os.getenv("ROUTER_IP", "192.168.0.1")
+ROUTER_IP = os.getenv("ROUTER_IP", "192.168.1.1")
 ROUTER_USER = os.getenv("ROUTER_USER", "admin")
 ROUTER_PASS = os.getenv("ROUTER_PASS", "admin")
 

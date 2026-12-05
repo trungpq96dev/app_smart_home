@@ -376,17 +376,17 @@ dây nên còn hai.
 
 | Mục | Giá trị |
 |---|---|
-| Máy | `serverubuntu`, `192.168.0.50`, nối dây `enp4s0` 100 Mbps |
+| Máy | `serverubuntu`, `192.168.1.50`, nối dây `enp4s0` 100 Mbps |
 | Cách chạy | Docker, `alexxit/go2rtc:latest`, `--network host --restart unless-stopped` |
 | Cấu hình | `~/go2rtc/go2rtc.yaml`, quyền `600` |
 | Tự chạy lại | theo Docker, không cần ai đăng nhập |
 
 ```bash
-ssh serverubuntu@192.168.0.50 'docker logs --tail 30 go2rtc'
+ssh serverubuntu@192.168.1.50 'docker logs --tail 30 go2rtc'
 ```
 
 ```bash
-ssh serverubuntu@192.168.0.50 'docker restart go2rtc'
+ssh serverubuntu@192.168.1.50 'docker restart go2rtc'
 ```
 
 Dựng lại từ đầu nếu cần:

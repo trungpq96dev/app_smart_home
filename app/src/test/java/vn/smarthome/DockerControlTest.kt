@@ -33,7 +33,8 @@ class DockerControlTest {
         }
         assertNotNull(DockerControlClient.kiemTraDauVao("../images", DockerAction.STOP))
         assertNull(DockerControlClient.kiemTraDauVao("camera-recorder", DockerAction.STOP))
-        assertEquals("http://192.168.0.50:3080", DockerControlClient.gatewayBaseUrl("192.168.0.50"))
+        assertEquals("http://192.168.1.50:3080", DockerControlClient.gatewayBaseUrl("192.168.1.50"))
+        assertEquals("http://192.168.1.50:3080", DockerControlClient.gatewayBaseUrl(""))
     }
 
     @Test

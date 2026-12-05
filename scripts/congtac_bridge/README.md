@@ -60,8 +60,8 @@ không phân biệt được "không ai nhận" với "có người nhận nhưn
 ## Cài trên serverubuntu
 
 ```
-scp -r scripts/congtac_bridge serverubuntu@192.168.0.50:~/
-ssh serverubuntu@192.168.0.50
+scp -r scripts/congtac_bridge serverubuntu@192.168.1.50:~/
+ssh serverubuntu@192.168.1.50
 cd ~/congtac_bridge
 cp cau_hinh.mau.env .env
 nano .env            # điền MQTT_PASS và DEN_LOCAL_KEY
@@ -73,13 +73,13 @@ docker compose logs -f
 Kiểm broker đã có số thật:
 
 ```
-mosquitto_sub -h 192.168.0.50 -u iot -P '<pass>' -t 'congtac/#' -v
+mosquitto_sub -h 192.168.1.50 -u iot -P '<pass>' -t 'congtac/#' -v
 ```
 
 Thử một lệnh, bằng **đúng payload app đang bắn**:
 
 ```
-mosquitto_pub -h 192.168.0.50 -u iot -P '<pass>' -t 'smarthome/control' -q 1 \
+mosquitto_pub -h 192.168.1.50 -u iot -P '<pass>' -t 'smarthome/control' -q 1 \
   -m '{"device":"bed1_quat","room":"bed1","action":"ON","source":"test","id":"t1"}'
 ```
 
@@ -92,7 +92,7 @@ Những đặc quyền của `server_collector` là để đọc phần cứng h
 | `pid: host`, `network_mode: host` | **không** |
 | mount `/`, `/sys`, `docker.sock` | **không mount gì** |
 | `user: "0:0"` | user thường (uid 10001) |
-| `MQTT_BROKER=127.0.0.1` | `MQTT_BROKER=192.168.0.50` |
+| `MQTT_BROKER=127.0.0.1` | `MQTT_BROKER=192.168.1.50` |
 
 > Trong container **không** dùng network host thì `127.0.0.1` là chính container, không phải
 > broker. Để `127.0.0.1` ở đây là triệu chứng "connection refused" lúc 2 giờ sáng.

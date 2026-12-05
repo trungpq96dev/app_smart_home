@@ -14,8 +14,8 @@ Dịch vụ Node.js phân loại thiết bị theo chữ ký dòng/áp cả phi�
 ## Cài đặt & chạy trên `serverubuntu`
 
 ```bash
-scp -r scripts/cuktech_classifier serverubuntu@192.168.0.50:~/
-ssh serverubuntu@192.168.0.50
+scp -r scripts/cuktech_classifier serverubuntu@192.168.1.50:~/
+ssh serverubuntu@192.168.1.50
 cd ~/cuktech_classifier
 npm install --omit=dev
 cp cau_hinh.mau.env .env && nano .env && chmod 600 .env

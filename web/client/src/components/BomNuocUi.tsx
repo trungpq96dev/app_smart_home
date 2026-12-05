@@ -551,7 +551,7 @@ export function HopThoaiCauHinhBom({
               type="text"
               value={espHost}
               onChange={(e) => setEspHost(e.target.value)}
-              placeholder="vd: 192.168.0.x hoặc bomnuoc.local"
+              placeholder="vd: 192.168.1.x hoặc bomnuoc.local"
               className={inputCls}
             />
           </div>

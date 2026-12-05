@@ -118,7 +118,7 @@ class FaceGreetAndCameraPtzTest {
 
     @Test
     fun webViewUuTienLuongSdVaDocSuKienMiniNvr() {
-        val cfg = CauHinhCamera(host = "192.168.0.50", cong = 1984, congGhiHinh = 1985)
+        val cfg = CauHinhCamera(host = "192.168.1.50", cong = 1984, congGhiHinh = 1985)
         val allStreams = listOf("cua_chinh", "cua_chinh_sd", "san_truoc")
         assertEquals("cua_chinh_sd", cfg.tenLuongWebView("cua_chinh", allStreams))
         assertEquals("san_truoc", cfg.tenLuongWebView("san_truoc", allStreams))

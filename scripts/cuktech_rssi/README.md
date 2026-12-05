@@ -55,8 +55,8 @@ container thấy D-Bus hệ thống thì phải mở quyền rộng hơn nhiều
 của con số này.
 
 ```bash
-scp -r scripts/cuktech_rssi serverubuntu@192.168.0.50:~/
-ssh serverubuntu@192.168.0.50
+scp -r scripts/cuktech_rssi serverubuntu@192.168.1.50:~/
+ssh serverubuntu@192.168.1.50
 cd ~/cuktech_rssi
 python3 -m venv .venv && .venv/bin/pip install paho-mqtt
 cp cau_hinh.mau.env .env && nano .env && chmod 600 .env

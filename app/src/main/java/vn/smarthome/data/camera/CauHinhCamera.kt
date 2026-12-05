@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.map
  * phuc vu Xem lai Timeline 24/24 + danh sach su kien phat hien nguoi.
  */
 data class CauHinhCamera(
-    val host: String = "192.168.0.50",
+    val host: String = "192.168.1.50",
     val cong: Int = 1984,
     val congGhiHinh: Int = 1985,
     val tls: Boolean = false,
@@ -165,7 +165,7 @@ class CauHinhCameraStore(private val ctx: Context) {
 
     val cauHinh: Flow<CauHinhCamera> = ctx.dsCamera.data.map { p ->
         CauHinhCamera(
-            host = p[kHost] ?: "192.168.0.50",
+            host = p[kHost]?.let { if (it.trim() == "192.168.0.50") "192.168.1.50" else it } ?: "192.168.1.50",
             cong = p[kCong] ?: 1984,
             congGhiHinh = p[kCongGhiHinh] ?: 1985,
             tls = p[kTls] ?: false,

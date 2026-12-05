@@ -28,7 +28,7 @@ describe('ConfigStore password handling', () => {
 
     const store = new ConfigStore(cfgPath);
     store.updateMqtt({
-      host: '192.168.0.50',
+      host: '192.168.1.50',
       cong: 1883,
       tls: false,
       taiKhoan: 'iot',
@@ -36,7 +36,7 @@ describe('ConfigStore password handling', () => {
       clientId: 'web-test',
     });
     store.updateCamera({
-      host: '192.168.0.50',
+      host: '192.168.1.50',
       cong: 1984,
       tls: false,
       taiKhoan: 'admin',
@@ -50,7 +50,7 @@ describe('ConfigStore password handling', () => {
     expect(JSON.stringify(pub)).not.toContain('s3cr3t-cam');
 
     // Bo trong mat khau -> giu nguyen mat khau cu
-    store.updateMqtt({ host: '192.168.0.51', matKhau: '' });
+    store.updateMqtt({ host: '192.168.1.51', matKhau: '' });
     expect(store.getConfig().mqtt.matKhau).toBe('s3cr3t-mqtt');
     expect(store.getPublicConfig().mqtt.coMatKhau).toBe(true);
 

@@ -27,12 +27,12 @@ class CauHinhCameraTest {
 
     @Test
     fun `mac dinh da tro san ve serverubuntu`() {
-        // Tu ban 0.3.1 cau hinh mac dinh KHONG con rong: host 192.168.0.50 va
+        // Tu ban 0.3.1 cau hinh mac dinh KHONG con rong: host 192.168.1.50 va
         // cong 1984 duoc dien san de may cai moi tu len hinh, khong phai go tay.
         // Doi mac dinh ve rong thi phai sua lai ca man Cai dat lan mo ta nay.
         val macDinh = CauHinhCamera()
         assertTrue(macDinh.dayDu())
-        assertEquals("192.168.0.50", macDinh.host)
+        assertEquals("192.168.1.50", macDinh.host)
         assertEquals(1984, macDinh.cong)
     }
 

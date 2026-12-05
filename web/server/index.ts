@@ -27,7 +27,7 @@ import { TelegramAlertService } from './telegramAlerts.js';
 import { TunnelWatcher } from './tunnelWatcher.js';
 import { WebAccessAuthService } from './webAccessAuth.js';
 
-const APP_VERSION = '0.9.15-web';
+const APP_VERSION = '0.9.16-web';
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 
@@ -434,7 +434,7 @@ server.listen(PORT, HOST, () => {
 
 const cockpitProxyPort = Number.parseInt(process.env.COCKPIT_PROXY_PORT || '0', 10);
 if (cockpitProxyPort > 0) {
-  const cockpitHost = (process.env.COCKPIT_HOST || configStore.getConfig().mqtt.host || '192.168.0.50').trim();
+  const cockpitHost = (process.env.COCKPIT_HOST || configStore.getConfig().mqtt.host || '192.168.1.50').trim();
   const cockpitPort = Number.parseInt(process.env.COCKPIT_PORT || '9090', 10) || 9090;
   startCockpitProxyServer(webAccessAuth, {
     targetHost: cockpitHost,

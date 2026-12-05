@@ -146,7 +146,7 @@ class ShellSmokeTest {
         rule.onNodeWithText("Có người").assertIsDisplayed()
         rule.onNodeWithText("Chỉ mốc người").assertIsDisplayed()
         // KHONG kiem ten camera mau ("Sân vườn", "Cửa chính") o day nua.
-        // Tu khi go2rtc co dia chi mac dinh 192.168.0.50, AppShell do go2rtc
+        // Tu khi go2rtc co dia chi mac dinh 192.168.1.50, AppShell do go2rtc
         // ngay luc mo app: do xong la danh sach mau bi thay bang danh sach
         // that (o day la rong, vi trong Robolectric khong goi duoc ai).
         // Khang dinh ten camera mau tuc la dua vao viec lan do do CHUA kip

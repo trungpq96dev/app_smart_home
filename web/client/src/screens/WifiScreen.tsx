@@ -1043,7 +1043,7 @@ export function WifiScreen() {
               </div>
               <div className="text-[11px] text-[#8A9BB8]">
                 Để đổi mật khẩu WiFi / DNS / DHCP an toàn, truy cập trang quản trị Router trực tiếp tại{' '}
-                <span className="font-mono-num text-[#E6EDF7]">http://{wifi.info.ipRouter || '192.168.0.1'}</span>.
+                <span className="font-mono-num text-[#E6EDF7]">http://{wifi.info.ipRouter || '192.168.1.1'}</span>.
               </div>
             </SmartCard>
 

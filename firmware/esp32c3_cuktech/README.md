@@ -92,7 +92,7 @@ Phải điền:
   `~/cuktech-ble-server/config.yaml` trên serverubuntu:
 
   ```bash
-  ssh serverubuntu@192.168.0.50 \
+  ssh serverubuntu@192.168.1.50 \
     "python3 -c \"import yaml;print(yaml.safe_load(open('/home/serverubuntu/cuktech-ble-server/config.yaml'))['ble']['token'])\""
   ```
 
@@ -116,7 +116,7 @@ chỉ chấp nhận **một kết nối BLE một lúc** — hai bên tranh nhau
 nối được.
 
 ```bash
-ssh serverubuntu@192.168.0.50
+ssh serverubuntu@192.168.1.50
 sudo systemctl stop cuktech-ble-server
 sudo systemctl disable cuktech-ble-server
 
@@ -128,7 +128,7 @@ crontab -e      # xoá dòng @reboot ... rssi_mqtt.py
 Rồi cắm điện trạm. Log sẽ chạy:
 
 ```
-tram: co IP 192.168.0.x
+tram: co IP 192.168.1.x
 ble: da noi, conn=0
 ble: MTU = 517
 ble: da noi va bat notify du bon kenh

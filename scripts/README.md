@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt SmartHome WiFi Collector trên serverubuntu
 
-Script `wifi_collector.py` định kỳ đọc thông tin từ Router TP-Link TL-WR840N (192.168.0.1) và bắn lên Mosquitto MQTT trên serverubuntu để app máy tính bảng hiển thị thông tin thật.
+Script `wifi_collector.py` định kỳ đọc thông tin từ Router TP-Link TL-WR840N (192.168.1.1) và bắn lên Mosquitto MQTT trên serverubuntu để app máy tính bảng hiển thị thông tin thật.
 
 ---
 
@@ -8,16 +8,16 @@ Script `wifi_collector.py` định kỳ đọc thông tin từ Router TP-Link TL
 
 Từ máy Windows, mở PowerShell chạy lệnh:
 ```bash
-ssh serverubuntu@192.168.0.50 "mkdir -p ~/wifi"
-scp scripts/wifi_collector.py serverubuntu@192.168.0.50:~/wifi/
-scp scripts/smarthome-wifi.service serverubuntu@192.168.0.50:~/wifi/
+ssh serverubuntu@192.168.1.50 "mkdir -p ~/wifi"
+scp scripts/wifi_collector.py serverubuntu@192.168.1.50:~/wifi/
+scp scripts/smarthome-wifi.service serverubuntu@192.168.1.50:~/wifi/
 ```
 
 ## 2. Cài đặt thư viện Python trên serverubuntu
 
 Đăng nhập SSH vào serverubuntu:
 ```bash
-ssh serverubuntu@192.168.0.50
+ssh serverubuntu@192.168.1.50
 ```
 
 Cài đặt paho-mqtt:

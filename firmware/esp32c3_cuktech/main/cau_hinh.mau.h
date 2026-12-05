@@ -26,7 +26,7 @@
 #define CH_TOKEN_HEX      "000000000000000000000000"
 
 /* --- MQTT --- */
-#define CH_MQTT_URI       "mqtt://192.168.0.50:1883"
+#define CH_MQTT_URI       "mqtt://192.168.1.50:1883"
 #define CH_MQTT_USER      "iot"
 #define CH_MQTT_PASS      ""
 #define CH_MQTT_CLIENT_ID "smarthome-esp-cuktech"

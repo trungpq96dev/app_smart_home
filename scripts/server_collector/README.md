@@ -33,7 +33,7 @@ Khi muốn bật nút Start / Stop / Restart từng container từ SmartHome Web
    ```
 3. Trong `~/web/.env` (SmartHome Web Gateway):
    ```env
-   DOCKER_CONTROL_HOST=192.168.0.50
+   DOCKER_CONTROL_HOST=192.168.1.50
    DOCKER_CONTROL_PORT=1986
    DOCKER_CONTROL_TOKEN=<cung-token-tren>
    ```
@@ -52,8 +52,8 @@ Khi muốn bật nút Start / Stop / Restart từng container từ SmartHome Web
 ## Cài trên serverubuntu
 
 ```bash
-scp -r scripts/server_collector serverubuntu@192.168.0.50:~/
-ssh serverubuntu@192.168.0.50
+scp -r scripts/server_collector serverubuntu@192.168.1.50:~/
+ssh serverubuntu@192.168.1.50
 cd ~/server_collector
 cp cau_hinh.mau.env .env
 nano .env            # điền MQTT_PASS (+ DOCKER_CONTROL_* nếu muốn bật điều khiển)

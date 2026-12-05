@@ -17,7 +17,7 @@ Phiên bản chạy trên trình duyệt web và **PWA trên iPhone / iPad (iOS 
 ## Cài lên Màn hình chính iPhone (Như ứng dụng thật)
 
 1. Kết nối iPhone vào mạng WiFi gia đình (hoặc Tailscale về `serverubuntu`).
-2. Mở **Safari** truy cập `http://192.168.0.50:3080` (cổng `3080` để tránh đụng Grafana ở cổng `3000`).
+2. Mở **Safari** truy cập `http://192.168.1.50:3080` (cổng `3080` để tránh đụng Grafana ở cổng `3000`).
 3. Bấm nút **Chia sẻ (Share)** ở thanh dưới Safari → chọn **Thêm vào Màn hình chính (Add to Home Screen)** → **Thêm**.
 
 ## Chạy chế độ phát triển (Development)

@@ -420,7 +420,7 @@ private fun FormCamera(
         )
         Spacer(Modifier.height(10.dp))
 
-        O("Địa chỉ máy chạy go2rtc", host, { host = it }, "vd: 192.168.0.50")
+        O("Địa chỉ máy chạy go2rtc", host, { host = it }, "vd: 192.168.1.50")
         Spacer(Modifier.height(8.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -922,7 +922,7 @@ private fun FormBomNuoc(
         )
         Spacer(Modifier.height(10.dp))
 
-        O("Địa chỉ bo trong mạng LAN", espHost, { espHost = it }, "vd: 192.168.0.120 hoặc bomnuoc.local")
+        O("Địa chỉ bo trong mạng LAN", espHost, { espHost = it }, "vd: 192.168.1.120 hoặc bomnuoc.local")
         Spacer(Modifier.height(4.dp))
         CongTac(
             bat = uuTienLan,

@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt Đầu ghi Camera 24/24 + Google Drive 5TB + AI Phát hiện người
 
-Dịch vụ `camera_recorder` chạy hoàn toàn tự động trên `serverubuntu` (`192.168.0.50`):
+Dịch vụ `camera_recorder` chạy hoàn toàn tự động trên `serverubuntu` (`192.168.1.50`):
 - **Ghi 24/24** không cần chạm vào máy tính bảng (cắt đoạn 10 phút, chống hỏng file khi mất điện, giãn cách thông minh tránh Tuya khóa 4 phút).
 - **Hot Cache 10 GB** trên ổ cứng `serverubuntu` để xem lại các ngày gần nhất tức thì (< 0,5 giây), đồng thời đẩy nền toàn bộ lên **Google Drive 5TB cá nhân (`@gmail.com`)** qua `rclone`.
 - **AI phát hiện người 2 tầng nhẹ trên CPU** (lọc chuyển động -> YOLOv8n ONNX) + bắn ảnh khoanh người ngay về **Telegram**.
@@ -74,14 +74,14 @@ Nếu vừa sửa `go2rtc.yaml`, khởi động lại container `go2rtc`.
 Từ máy Windows (PowerShell tại thư mục gốc dự án):
 
 ```powershell
-scp -r scripts/camera_recorder serverubuntu@192.168.0.50:~/
-scp <duong_dan_tới>\rclone.conf serverubuntu@192.168.0.50:~/camera_recorder/rclone.conf
+scp -r scripts/camera_recorder serverubuntu@192.168.1.50:~/
+scp <duong_dan_tới>\rclone.conf serverubuntu@192.168.1.50:~/camera_recorder/rclone.conf
 ```
 
 SSH vào `serverubuntu`:
 
 ```bash
-ssh serverubuntu@192.168.0.50
+ssh serverubuntu@192.168.1.50
 cd ~/camera_recorder
 mkdir -p data
 sudo chown -R 10002:10002 data rclone.conf
@@ -102,4 +102,4 @@ curl -u <user>:<pass> http://127.0.0.1:1985/api/health
 mosquitto_sub -h 127.0.0.1 -u iot -P <pass> -t "camera/#" -v
 ```
 
-Trên máy tính bảng **SmartHomeApp**: vào **Cài đặt -> Dịch vụ & Kết nối -> cột Camera**, cổng ghi hình mặc định đã là **`1985`** (dùng chung địa chỉ `192.168.0.50` và tài khoản `go2rtc`). Mở màn **Camera -> Xem lại** là thấy ngay thanh dòng thời gian và danh sách sự kiện có người!
+Trên máy tính bảng **SmartHomeApp**: vào **Cài đặt -> Dịch vụ & Kết nối -> cột Camera**, cổng ghi hình mặc định đã là **`1985`** (dùng chung địa chỉ `192.168.1.50` và tài khoản `go2rtc`). Mở màn **Camera -> Xem lại** là thấy ngay thanh dòng thời gian và danh sách sự kiện có người!

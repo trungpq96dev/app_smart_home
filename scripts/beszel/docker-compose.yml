@@ -16,7 +16,7 @@ services:
     ports:
       - "${BESZEL_PORT:-8090}:8090"
     environment:
-      APP_URL: ${APP_URL:-http://192.168.0.50:8090}
+      APP_URL: ${APP_URL:-http://192.168.1.50:8090}
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./beszel_data:/beszel_data

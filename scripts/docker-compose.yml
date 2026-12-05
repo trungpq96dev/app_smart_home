@@ -14,8 +14,8 @@ services:
     volumes:
       - wifi_data:/data
 
-    # Bridge mac dinh du: container goi ra router LAN (192.168.0.1) va
-    # Mosquitto LAN (192.168.0.50) deu qua host routing. Khong mo cong vao.
+    # Bridge mac dinh du: container goi ra router LAN (192.168.1.1) va
+    # Mosquitto LAN (192.168.1.50) deu qua host routing. Khong mo cong vao.
 
     mem_limit: 96m
     cpus: 0.5

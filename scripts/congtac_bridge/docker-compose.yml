@@ -11,8 +11,8 @@ services:
     env_file:
       - .env
 
-    # Bridge mac dinh du: container chi MO KET NOI RA (192.168.0.100:6668,
-    # 192.168.0.103:5555, Mosquitto 192.168.0.50:1883). Khong mo cong vao,
+    # Bridge mac dinh du: container chi MO KET NOI RA (192.168.1.100:6668,
+    # 192.168.1.103:5555, Mosquitto 192.168.1.50:1883). Khong mo cong vao,
     # va khong can network_mode: host.
     #
     # Chi can host network neu muon bridge tu do IP bang quang ba UDP -

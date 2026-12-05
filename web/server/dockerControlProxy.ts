@@ -76,7 +76,7 @@ export function validateDockerControlInput(
 }
 
 export function readDockerControlConfig(fallbackHost: string): DockerControlConfig {
-  const host = (process.env.DOCKER_CONTROL_HOST || fallbackHost || '192.168.0.50').trim();
+  const host = (process.env.DOCKER_CONTROL_HOST || fallbackHost || '192.168.1.50').trim();
   const portParsed = Number.parseInt(process.env.DOCKER_CONTROL_PORT || '1986', 10);
   const port = Number.isFinite(portParsed) && portParsed >= 1 && portParsed <= 65535 ? portParsed : 1986;
   const token = (process.env.DOCKER_CONTROL_TOKEN || '').trim();

@@ -1,6 +1,6 @@
 # Hướng Dẫn Sao Lưu & Dựng Lại Bản Clone `serverubuntu`
 
-Tài liệu lưu trữ cách tạo bản backup và phục hồi **y hệt** máy chủ `serverubuntu` (`192.168.0.50`) sang một máy Ubuntu mới khi máy cũ hỏng hoặc cần chuyển máy.
+Tài liệu lưu trữ cách tạo bản backup và phục hồi **y hệt** máy chủ `serverubuntu` (`192.168.1.50`) sang một máy Ubuntu mới khi máy cũ hỏng hoặc cần chuyển máy.
 
 > **⚠️ LƯU Ý BẢO MẬT:** Gói backup `.tar` chứa toàn bộ mật khẩu `.env`, `go2rtc.yaml`, khóa SSH và cơ sở dữ liệu — **KHÔNG** lưu gói `.tar` trong repo Git này. Bản backup được lưu riêng tại `C:\Backups\serverubuntu\` trên máy Windows và bộ script cài sẵn tại `~/server-backup-kit/` trên `serverubuntu`.
 
@@ -31,7 +31,7 @@ Tài liệu lưu trữ cách tạo bản backup và phục hồi **y hệt** má
 5. **Tệp hệ thống trên host (`system/host-system.tar.zst`)**:
    - 7 systemd unit: `cuktech-ble-server`, `hwstats.service`, `hwstats.timer`, `ag-tracker`, `ag-tunnel`, `lop-toan`, `console-blank`.
    - `/opt/GameClassOnline`, `/opt/ag-tracker`, `/srv/lop-hoc-game`, `/srv/lop-hoc-game-web`, `/usr/local/bin/*`, `/var/lib/hwstats`, `/etc/cockpit`.
-   - Crontab `@reboot` của user `serverubuntu` (`cuktech_rssi`), danh sách gói `apt`/`snap`/`pip freeze` và mẫu cấu hình IP tĩnh `192.168.0.50`.
+   - Crontab `@reboot` của user `serverubuntu` (`cuktech_rssi`), danh sách gói `apt`/`snap`/`pip freeze` và mẫu cấu hình IP tĩnh `192.168.1.50`.
 
 ---
 
@@ -47,14 +47,14 @@ Khi chạy `backup.sh` **không có `sudo`**, Linux chặn đọc 6 nhóm tệp 
 
 ### Bước A — Chạy backup 100% trên `serverubuntu`
 ```bash
-ssh serverubuntu@192.168.0.50
+ssh serverubuntu@192.168.1.50
 sudo ~/server-backup-kit/backup.sh
 ```
 *(Tùy chọn: thêm `INCLUDE_CAMERA_HOT=1` để ôm cả 10 GB `data/hot`, hoặc `INCLUDE_CAMERA_CLIPS=0` để bỏ 459 MB `clips`).*
 
 ### Bước B — Tải bản backup mới về `C:\Backups\serverubuntu\` (PowerShell trên Windows)
 ```powershell
-cmd /c 'echo get backups/serverubuntu-backup-*.tar* C:/Backups/serverubuntu/ | sftp -B 262144 -R 64 serverubuntu@192.168.0.50'
+cmd /c 'echo get backups/serverubuntu-backup-*.tar* C:/Backups/serverubuntu/ | sftp -B 262144 -R 64 serverubuntu@192.168.1.50'
 ```
 
 ### Bước C — Kiểm tra toàn vẹn SHA256 trên Windows (PowerShell)
@@ -85,6 +85,6 @@ $actual = (Get-FileHash -Path $tar -Algorithm SHA256).Hash.ToLower()
    sudo bash ~/restore.sh ~/serverubuntu-backup-*.tar
    ```
 5. **Hoàn tất 3 bước cuối trên máy mới:**
-   - **Đặt IP tĩnh `192.168.0.50`:** kiểm tra tên card mạng (`ip -brief link`), chỉnh file mẫu tại `~/restored-netplan-reference/netplan-01-static.template.yaml`, copy vào `/etc/netplan/01-static.yaml` (`chmod 600`) rồi chạy `sudo netplan apply`.
+   - **Đặt IP tĩnh `192.168.1.50`:** kiểm tra tên card mạng (`ip -brief link`), chỉnh file mẫu tại `~/restored-netplan-reference/netplan-01-static.template.yaml`, copy vào `/etc/netplan/01-static.yaml` (`chmod 600`) rồi chạy `sudo netplan apply`.
    - **Đăng nhập lại Tailscale:** `sudo tailscale up`.
    - **Kiểm tra:** chạy `docker ps` và `systemctl status cuktech-ble-server hwstats.timer lop-toan ag-tracker`.

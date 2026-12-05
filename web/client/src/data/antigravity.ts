@@ -604,7 +604,7 @@ export async function unlockAntigravityVault(
   const cleanKey = String(passphrase || '').trim().toLowerCase();
   if (!cleanKey) return { ok: false, error: 'Vui lòng nhập email hoặc alias tài khoản.' };
 
-  // Neu khong co Web Crypto (vi du truy cap Web SmartHome qua http://192.168.0.x LAN), goi server proxy
+  // Neu khong co Web Crypto (vi du truy cap Web SmartHome qua http://192.168.1.x LAN), goi server proxy
   if (!hasWebCryptoSubtle()) {
     try {
       const res = await fetch('/api/antigravity/unlock', {

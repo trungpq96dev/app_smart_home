@@ -76,7 +76,7 @@ export function ServerScreen() {
   const isOnRemoteDomain =
     typeof window !== 'undefined' &&
     !/^(localhost|127\.|192\.168\.|10\.|100\.)/.test(window.location.hostname);
-  const lanCockpitHref = `https://${config.mqtt.host || '192.168.0.50'}:9090`;
+  const lanCockpitHref = `https://${config.mqtt.host || '192.168.1.50'}:9090`;
 
   const runningCount = containers.filter((c) => c.state.toLowerCase() === 'running').length;
   const totalContainerRamMb = useMemo(

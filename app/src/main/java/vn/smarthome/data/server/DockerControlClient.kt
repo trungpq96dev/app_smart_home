@@ -82,7 +82,7 @@ class DockerControlClient {
                 .removePrefix("https://")
                 .substringBefore("/")
                 .substringBefore(":")
-                .ifBlank { "192.168.0.50" }
+                .ifBlank { "192.168.1.50" }
             return "http://$cleanHost:$webPort"
         }
     }

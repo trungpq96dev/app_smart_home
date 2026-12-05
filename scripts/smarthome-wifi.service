@@ -6,7 +6,7 @@ After=network.target mosquitto.service
 Type=simple
 User=serverubuntu
 WorkingDirectory=/home/serverubuntu/wifi
-Environment="ROUTER_IP=192.168.0.1"
+Environment="ROUTER_IP=192.168.1.1"
 Environment="ROUTER_USER=admin"
 Environment="ROUTER_PASS=admin"
 Environment="MQTT_BROKER=127.0.0.1"

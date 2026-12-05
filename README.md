@@ -121,7 +121,7 @@ Màn **Camera an ninh** phát hình thật. Camera Tuya không nói chuyện tr�
 Camera Tuya  →  go2rtc (serverubuntu, Docker, đăng nhập tài khoản Tuya)  →  WebRTC  →  máy tính bảng
 ```
 
-go2rtc chạy trên `serverubuntu` (`192.168.0.50:1984`) chứ không phải trên máy Windows nữa —
+go2rtc chạy trên `serverubuntu` (`192.168.1.50:1984`) chứ không phải trên máy Windows nữa —
 lý do ở mục *Vì sao chuyển go2rtc sang server* bên dưới.
 
 Khai báo địa chỉ máy chạy go2rtc ở màn **Cài đặt**, cột phải. App hỏi `/api/streams` để biết

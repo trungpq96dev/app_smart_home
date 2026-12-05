@@ -2292,7 +2292,7 @@ private fun HopThoaiCauHinhBom(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                ONhapDialog("Địa chỉ bo trong LAN (IP hoặc bomnuoc.local)", espHost, { espHost = it }, "vd: 192.168.0.120")
+                ONhapDialog("Địa chỉ bo trong LAN (IP hoặc bomnuoc.local)", espHost, { espHost = it }, "vd: 192.168.1.120")
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Ưu tiên dùng LAN khi gọi được bo", style = SHType.Body, color = SH.Text, modifier = Modifier.weight(1f))
                     Switch(

@@ -279,7 +279,7 @@ export function SettingsScreen() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs text-[#8A9BB8] mb-1">Host / IP</label>
-                <input type="text" value={mqttHost} onChange={(e) => setMqttHost(e.target.value)} placeholder="192.168.0.x" className={inputCls} />
+                <input type="text" value={mqttHost} onChange={(e) => setMqttHost(e.target.value)} placeholder="192.168.1.x" className={inputCls} />
               </div>
               <div>
                 <label className="block text-xs text-[#8A9BB8] mb-1">Cổng</label>
@@ -367,7 +367,7 @@ export function SettingsScreen() {
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <div className="sm:col-span-2">
                 <label className="block text-xs text-[#8A9BB8] mb-1">Host / IP máy chủ</label>
-                <input type="text" value={camHost} onChange={(e) => setCamHost(e.target.value)} placeholder="192.168.0.50" className={inputCls} />
+                <input type="text" value={camHost} onChange={(e) => setCamHost(e.target.value)} placeholder="192.168.1.50" className={inputCls} />
               </div>
               <div>
                 <label className="block text-xs text-[#8A9BB8] mb-1">Cổng xem</label>
@@ -539,7 +539,7 @@ export function SettingsScreen() {
                   type="text"
                   value={bomEspHost}
                   onChange={(e) => setBomEspHost(e.target.value)}
-                  placeholder="vd: 192.168.0.x hoặc bomnuoc.local"
+                  placeholder="vd: 192.168.1.x hoặc bomnuoc.local"
                   className={inputCls}
                 />
               </div>
@@ -1504,7 +1504,7 @@ export function SettingsScreen() {
                   type="url"
                   value={aquaUrl}
                   onChange={(e) => setAquaUrl(e.target.value)}
-                  placeholder="http://192.168.0.50:8080"
+                  placeholder="http://192.168.1.50:8080"
                   className={inputCls}
                 />
                 <FlatButton

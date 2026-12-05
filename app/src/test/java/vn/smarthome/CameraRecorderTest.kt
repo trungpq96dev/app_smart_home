@@ -122,9 +122,9 @@ class CameraRecorderTest {
 
     @Test
     fun cau_hinh_camera_sinh_url_playback_dung_cong() {
-        val c = CauHinhCamera(host = "192.168.0.50", cong = 1984, congGhiHinh = 1985)
-        assertEquals("http://192.168.0.50:1985/api/video/42", c.urlVideoSegment(42))
-        assertEquals("http://192.168.0.50:1985/api/thumb/7.jpg", c.urlThumbnail(7))
-        assertEquals("http://192.168.0.50:1999/api/video/42", c.urlVideoSegment(42, congOverride = 1999))
+        val c = CauHinhCamera(host = "192.168.1.50", cong = 1984, congGhiHinh = 1985)
+        assertEquals("http://192.168.1.50:1985/api/video/42", c.urlVideoSegment(42))
+        assertEquals("http://192.168.1.50:1985/api/thumb/7.jpg", c.urlThumbnail(7))
+        assertEquals("http://192.168.1.50:1999/api/video/42", c.urlVideoSegment(42, congOverride = 1999))
     }
 }

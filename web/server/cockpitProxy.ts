@@ -87,7 +87,7 @@ export interface CockpitProxyOptions {
 /**
  * Reverse Proxy 2 lop bao ve danh rieng cho Cockpit (:9090) khi di qua Cloudflare Tunnel:
  *  - Lop 1: Yeu cau cookie `sh_web_session` (cung mat khau 4G cua SmartHome, khoa IP neu sai 5 lan).
- *  - Lop 2: Chuyen tiep nguyen ban HTTP + WebSocket (`/cockpit/socket`) sang TLS `https://192.168.0.50:9090`
+ *  - Lop 2: Chuyen tiep nguyen ban HTTP + WebSocket (`/cockpit/socket`) sang TLS `https://192.168.1.50:9090`
  *           giu nguyen `Host` & `Origin` de Cockpit tu khop Content-Security-Policy va dang nhap Linux binh thuong.
  */
 export function startCockpitProxyServer(

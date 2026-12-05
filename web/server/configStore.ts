@@ -134,7 +134,7 @@ function clampNum(v: unknown, min: number, max: number, fallback: number): numbe
 function defaultFromEnv(): AppServerConfig {
   return {
     mqtt: {
-      host: process.env.MQTT_HOST?.trim() || '192.168.0.50',
+      host: process.env.MQTT_HOST?.trim() || '192.168.1.50',
       cong: parsePort(process.env.MQTT_PORT, 1883),
       tls: parseBool(process.env.MQTT_TLS, false),
       taiKhoan: process.env.MQTT_USER?.trim() ?? 'iot',
@@ -142,7 +142,7 @@ function defaultFromEnv(): AppServerConfig {
       clientId: process.env.MQTT_CLIENT_ID?.trim() ?? '',
     },
     camera: {
-      host: process.env.GO2RTC_HOST?.trim() || '192.168.0.50',
+      host: process.env.GO2RTC_HOST?.trim() || '192.168.1.50',
       cong: parsePort(process.env.GO2RTC_PORT, 1984),
       congGhiHinh: parsePort(
         process.env.CAMERA_RECORDER_PORT || process.env.GO2RTC_RECORDER_PORT,

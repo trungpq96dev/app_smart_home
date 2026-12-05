@@ -148,9 +148,9 @@ mấy thiết bị đó, **trước khi sửa bất cứ dòng nào**.
 2. **Quạt đang offline** — xem mục trạng thái sống ở trên.
 
 3. **Tailscale** cho điều khiển từ xa: hạ tầng có sẵn (server `100.123.83.127`, đã
-   `AdvertiseRoutes: 192.168.0.0/24`) nhưng **route chưa được duyệt**
+   `AdvertiseRoutes: 192.168.1.0/24`) nhưng **route chưa được duyệt**
    (`PrimaryRoutes` rỗng) và iPhone offline. Vào `login.tailscale.com` → Machines →
-   `serverubuntu` → duyệt `192.168.0.0/24`, rồi bật Tailscale trên iPhone kèm
+   `serverubuntu` → duyệt `192.168.1.0/24`, rồi bật Tailscale trên iPhone kèm
    "Use subnet routes".
 
 4. **Funnel đang phơi ra Internet.** `serverubuntu.tailabb031.ts.net` proxy tới

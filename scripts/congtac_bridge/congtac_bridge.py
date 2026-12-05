@@ -76,7 +76,7 @@ def nap_cau_hinh() -> list[Driver]:
     timeout = so("POLL_TIMEOUT", 3.0)
     # Dai mang de di tim lai thiet bi khi DHCP doi IP. Rong = tat tu dong tim
     # (luc do IP trong .env phai dung, va phai dat IP tinh tren router).
-    mang = moi_truong("MANG", "192.168.0.0/24")
+    mang = moi_truong("MANG", "192.168.1.0/24")
     cho_quet = so("CHO_QUET", 120)
     ds: list[Driver] = []
 
@@ -387,7 +387,7 @@ def main() -> int:
     cl.on_connect = b.on_connect
     cl.on_message = b.on_message
 
-    host = moi_truong("MQTT_BROKER", "192.168.0.50")
+    host = moi_truong("MQTT_BROKER", "192.168.1.50")
     cong = int(so("MQTT_PORT", 1883))
     try:
         cl.connect(host, cong, keepalive=45)

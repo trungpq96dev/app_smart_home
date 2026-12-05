@@ -6,15 +6,15 @@ máy tính bảng treo tường, còn **Beszel** mở dashboard web lưu lịch 
 
 ## Kiến trúc trên `serverubuntu`
 
-- **Beszel Hub** (`henrygd/beszel:latest`): mở giao diện web tại `http://192.168.0.50:8090`.
+- **Beszel Hub** (`henrygd/beszel:latest`): mở giao diện web tại `http://192.168.1.50:8090`.
 - **Beszel Agent** (`henrygd/beszel-agent:alpine`): chạy `network_mode: host`, giao tiếp nội bộ
   với Hub qua Unix socket `/beszel_socket/beszel.sock` (không cần mở thêm cổng TCP ra ngoài).
 
 ## Cài đặt / Cập nhật trên `serverubuntu`
 
 ```bash
-scp -r scripts/beszel serverubuntu@192.168.0.50:~/
-ssh serverubuntu@192.168.0.50
+scp -r scripts/beszel serverubuntu@192.168.1.50:~/
+ssh serverubuntu@192.168.1.50
 cd ~/beszel
 cp cau_hinh.mau.env .env
 chmod 600 .env
@@ -31,7 +31,7 @@ docker compose up -d
 
 ## Khởi tạo lần đầu trên trình duyệt
 
-1. Mở `http://192.168.0.50:8090` và tạo tài khoản quản trị (email + mật khẩu).
+1. Mở `http://192.168.1.50:8090` và tạo tài khoản quản trị (email + mật khẩu).
 2. Bấm **Add System** → chọn tab **Docker** / điền:
    - **Name**: `serverubuntu`
    - **Host / IP**: `/beszel_socket/beszel.sock`
