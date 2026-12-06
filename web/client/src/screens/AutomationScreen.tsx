@@ -9,6 +9,8 @@ import {
   Droplets,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Gauge,
   Info,
@@ -96,6 +98,7 @@ import {
   rssiNhanBom,
   wifiRssi,
   type BomNuocState,
+  type BomWifiActionRes,
   type BomWifiScanRes,
   type KenhBomNuoc,
   type MangWifiQuet,
@@ -180,7 +183,7 @@ export function AutomationScreen() {
           <ChoiceChip label="Bơm nước" selected={tab === 'pump'} color={SH.Cyan} onClick={() => setTab('pump')} />
           <ChoiceChip label="Bảo vệ" selected={tab === 'protection'} color={SH.Orange} onClick={() => setTab('protection')} />
           <ChoiceChip label="Nhật ký" selected={tab === 'log'} color={SH.Blue} onClick={() => setTab('log')} />
-          <ChoiceChip label="Mạng bo" selected={tab === 'network'} color={SH.Green} onClick={() => setTab('network')} />
+          <ChoiceChip label="WiFi & Mạng" selected={tab === 'network'} color={SH.Green} onClick={() => setTab('network')} />
           <ChoiceChip label="Bo ESP32" selected={tab === 'system'} color={SH.Purple} onClick={() => setTab('system')} />
         </div>
 
@@ -271,6 +274,18 @@ export function AutomationScreen() {
           lanKhaDung={lanBomKhaDung}
           config={config.bomNuoc}
           onOpenConfig={() => requireAdminPin('Cấu hình kết nối bo bơm nước', () => setConfigModalOpen(true))}
+          onDatEspHostNhanh={(host) => {
+            requireAdminPin('Cập nhật địa chỉ LAN bo bơm nước', () => {
+              void luuBomNuocConfig({
+                espHost: host,
+                uuTienLan: true,
+                brokerHost: config.bomNuoc.brokerHost,
+                brokerPort: config.bomNuoc.brokerPort,
+                brokerTls: config.bomNuoc.brokerTls,
+                brokerUser: config.bomNuoc.brokerUser,
+              });
+            });
+          }}
           onQuetWifi={quetWifiBo}
           onLuuWifi={(ssid, pass, otaPw, onStart, onDone) => {
             requireAdminPin('Đổi WiFi cho bo ESP32', () => {
@@ -283,10 +298,11 @@ export function AutomationScreen() {
                 },
                 async () => {
                   onStart();
+                  let res: BomWifiActionRes = { ok: false, message: 'Chưa gửi được lệnh.' };
                   try {
-                    await luuWifiBo(ssid, pass, otaPw);
+                    res = await luuWifiBo(ssid, pass, otaPw);
                   } finally {
-                    onDone();
+                    onDone(res);
                   }
                 },
               );
@@ -303,10 +319,11 @@ export function AutomationScreen() {
                 },
                 async () => {
                   onStart();
+                  let res: BomWifiActionRes = { ok: false, message: 'Chưa gửi được lệnh.' };
                   try {
-                    await quenWifiBo(otaPw);
+                    res = await quenWifiBo(otaPw);
                   } finally {
-                    onDone();
+                    onDone(res);
                   }
                 },
               );
@@ -1494,6 +1511,7 @@ function TabMangBo({
   lanKhaDung,
   config,
   onOpenConfig,
+  onDatEspHostNhanh,
   onQuetWifi,
   onLuuWifi,
   onQuenWifi,
@@ -1505,18 +1523,19 @@ function TabMangBo({
   lanKhaDung: boolean;
   config: PublicBomNuocConfig;
   onOpenConfig: () => void;
+  onDatEspHostNhanh: (host: string) => void;
   onQuetWifi: () => Promise<BomWifiScanRes>;
   onLuuWifi: (
     ssid: string,
     pass: string,
     otaPassword: string | undefined,
     onStart: () => void,
-    onDone: () => void,
+    onDone: (res: BomWifiActionRes) => void,
   ) => void;
   onQuenWifi: (
     otaPassword: string | undefined,
     onStart: () => void,
-    onDone: () => void,
+    onDone: (res: BomWifiActionRes) => void,
   ) => void;
   onShowToast: (msg: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }) {
@@ -1525,11 +1544,29 @@ function TabMangBo({
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [selectedSsid, setSelectedSsid] = useState('');
   const [wifiPass, setWifiPass] = useState('');
+  const [showWifiPass, setShowWifiPass] = useState(false);
   const [otaPw, setOtaPw] = useState('');
+  const [showOtaPw, setShowOtaPw] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [actionResult, setActionResult] = useState<BomWifiActionRes | null>(null);
+
+  const bomIpHienTai = useMemo(() => {
+    const ip = bomNuoc?.ip?.trim() ?? '';
+    return ip && ip !== '0.0.0.0' ? ip : '';
+  }, [bomNuoc?.ip]);
+  const [quickHost, setQuickHost] = useState(() => config.espHost || bomIpHienTai);
+
+  useEffect(() => {
+    if (config.espHost) {
+      setQuickHost(config.espHost);
+    } else if (bomIpHienTai) {
+      setQuickHost((prev) => prev || bomIpHienTai);
+    }
+  }, [config.espHost, bomIpHienTai]);
 
   const rssi = bomNuoc ? wifiRssi(bomNuoc) : null;
   const apMode = bomNuoc ? cheDoPhatSongAp(bomNuoc) : false;
+  const currentSsid = bomNuoc?.ssid?.trim() ?? '';
   const inputCls =
     'w-full rounded-xl border border-[#253459] bg-[#0E1627] px-3 py-2 text-xs text-[#E6EDF7] outline-none focus:border-[#4F8BFF] font-mono-num';
 
@@ -1586,25 +1623,69 @@ function TabMangBo({
 
           {apMode && (
             <p className="text-[11px] text-[#F59E0B] pt-1">
-              Bo không vào được WiFi nhà nên đang tự phát sóng tên MySmartHome. Kết nối vào mạng đó rồi mở http://192.168.4.1 để cấu hình lại.
+              Bo không vào được WiFi nhà nên đang tự phát sóng tên MySmartHome. Kết nối vào mạng đó rồi nối LAN tới 192.168.4.1 ngay bên dưới (hoặc mở http://192.168.4.1) để cấu hình lại.
             </p>
           )}
         </SmartCard>
 
         {!lanKhaDung && (
-          <SmartCard className="p-3.5 space-y-1.5 border-[#F59E0B]/40">
+          <SmartCard className="p-3.5 space-y-2 border-[#F59E0B]/40">
             <div className="flex items-center gap-2">
               <IconBadge color={SH.Amber} size={26}>
                 <WifiOff size={14} />
               </IconBadge>
-              <span className="text-xs font-bold text-[#F1F5F9]">Không đổi được WiFi lúc này</span>
+              <span className="text-xs font-bold text-[#F1F5F9]">Cần kết nối LAN tới bo để đổi WiFi</span>
             </div>
             <p className="text-xs text-[#94A3B8]">
-              Việc quét và lưu WiFi chỉ làm được khi Gateway ở cùng mạng LAN với bo. Firmware cố ý không cho đổi WiFi qua MQTT vì lý do an toàn.
+              Quét và lưu WiFi mới đi trực tiếp qua HTTP LAN (firmware không cho đổi WiFi qua MQTT vì lý do an toàn). Chọn nhanh địa chỉ bo rồi bấm Kết nối LAN:
             </p>
-            <p className="text-[11px] text-[#64748B]">
-              Vào cấu hình kết nối, điền địa chỉ IP của bo trong mạng nhà rồi thử lại khi Gateway gọi được bo trong LAN.
-            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {bomIpHienTai && (
+                <ChoiceChip
+                  label={`IP bo: ${bomIpHienTai}`}
+                  selected={quickHost.trim() === bomIpHienTai}
+                  color={SH.Cyan}
+                  onClick={() => setQuickHost(bomIpHienTai)}
+                />
+              )}
+              <ChoiceChip
+                label="bomnuoc.local"
+                selected={quickHost.trim() === 'bomnuoc.local'}
+                color={SH.Blue}
+                onClick={() => setQuickHost('bomnuoc.local')}
+              />
+              <ChoiceChip
+                label="192.168.4.1 (AP)"
+                selected={quickHost.trim() === '192.168.4.1'}
+                color={SH.Amber}
+                onClick={() => setQuickHost('192.168.4.1')}
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={quickHost}
+                onChange={(e) => setQuickHost(e.target.value)}
+                placeholder="vd: 192.168.1.120, bomnuoc.local hoặc 192.168.4.1"
+                className={inputCls}
+              />
+              <FlatButton
+                color={SH.Blue}
+                variant="solid"
+                className="shrink-0"
+                onClick={() => {
+                  const h = quickHost.trim();
+                  if (!h) {
+                    onShowToast('Nhập địa chỉ IP hoặc tên mDNS của bo ESP32.', 'warning');
+                    return;
+                  }
+                  onDatEspHostNhanh(h);
+                }}
+              >
+                <Network size={14} />
+                <span>Kết nối LAN</span>
+              </FlatButton>
+            </div>
           </SmartCard>
         )}
 
@@ -1762,20 +1843,33 @@ function TabMangBo({
             <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
               {nets.map((n) => {
                 const selected = selectedSsid === n.ssid;
+                const isCurrent = currentSsid.length > 0 && n.ssid === currentSsid;
                 return (
                   <button
                     key={n.ssid}
                     type="button"
-                    onClick={() => setSelectedSsid(n.ssid)}
+                    onClick={() => {
+                      setSelectedSsid(n.ssid);
+                      setActionResult(null);
+                    }}
                     className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#3B82F6] text-white font-semibold'
                         : 'bg-[#0E1627] border border-[#253459] text-[#E6EDF7] hover:bg-[#1C2946]'
                     }`}
                   >
-                    <span className="truncate">{n.ssid}</span>
+                    <span className="truncate flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{n.ssid}</span>
+                      {isCurrent && (
+                        <StatusPill
+                          label="Đang dùng"
+                          color={selected ? '#FFFFFF' : SH.Green}
+                          dot={false}
+                        />
+                      )}
+                    </span>
                     <span className={`font-mono-num shrink-0 ${selected ? 'text-white/90' : 'text-[#94A3B8]'}`}>
-                      {n.rssi} dBm
+                      {rssiNhanBom(n.rssi)} · {n.rssi} dBm
                     </span>
                   </button>
                 );
@@ -1804,23 +1898,43 @@ function TabMangBo({
               />
             </div>
             <div>
-              <label className="block text-[#94A3B8] mb-1">Mật khẩu WiFi</label>
-              <input
-                type="password"
-                value={wifiPass}
-                onChange={(e) => setWifiPass(e.target.value)}
-                className={inputCls}
-              />
+              <label className="block text-[#94A3B8] mb-1">Mật khẩu WiFi (để trống nếu mạng mở)</label>
+              <div className="relative">
+                <input
+                  type={showWifiPass ? 'text' : 'password'}
+                  value={wifiPass}
+                  onChange={(e) => setWifiPass(e.target.value)}
+                  className={`${inputCls} pr-9`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowWifiPass((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                  aria-label="Hiện/ẩn mật khẩu WiFi"
+                >
+                  {showWifiPass ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-[#94A3B8] mb-1">Mật khẩu cập nhật của bo (OTA)</label>
-              <input
-                type="password"
-                value={otaPw}
-                onChange={(e) => setOtaPw(e.target.value)}
-                placeholder={config.coOtaPassword ? 'Đã lưu trên Gateway — để trống để dùng mật khẩu đã lưu' : 'Nhập mật khẩu OTA của bo'}
-                className={inputCls}
-              />
+              <div className="relative">
+                <input
+                  type={showOtaPw ? 'text' : 'password'}
+                  value={otaPw}
+                  onChange={(e) => setOtaPw(e.target.value)}
+                  placeholder={config.coOtaPassword ? 'Đã lưu trên Gateway — để trống để dùng mật khẩu đã lưu' : 'Nhập mật khẩu OTA của bo'}
+                  className={`${inputCls} pr-9`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowOtaPw((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                  aria-label="Hiện/ẩn mật khẩu OTA"
+                >
+                  {showOtaPw ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1847,8 +1961,14 @@ function TabMangBo({
                   ssid,
                   wifiPass,
                   otaPw.trim() || undefined,
-                  () => setSaving(true),
-                  () => setSaving(false),
+                  () => {
+                    setSaving(true);
+                    setActionResult(null);
+                  },
+                  (res) => {
+                    setSaving(false);
+                    setActionResult(res);
+                  },
                 );
               }}
             >
@@ -1867,8 +1987,14 @@ function TabMangBo({
                 }
                 onQuenWifi(
                   otaPw.trim() || undefined,
-                  () => setSaving(true),
-                  () => setSaving(false),
+                  () => {
+                    setSaving(true);
+                    setActionResult(null);
+                  },
+                  (res) => {
+                    setSaving(false);
+                    setActionResult(res);
+                  },
                 );
               }}
             >
@@ -1876,6 +2002,15 @@ function TabMangBo({
               <span>Quên WiFi</span>
             </FlatButton>
           </div>
+
+          {actionResult && (
+            <p
+              className="text-[11px] font-medium"
+              style={{ color: actionResult.ok ? SH.Green : SH.Amber }}
+            >
+              {actionResult.message}
+            </p>
+          )}
         </SmartCard>
       </div>
     </div>

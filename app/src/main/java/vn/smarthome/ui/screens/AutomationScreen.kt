@@ -181,10 +181,10 @@ fun AutomationScreen(
     onQuetWifiBo: suspend ((String) -> Unit) -> Result<List<MangWifiQuet>> = {
         Result.failure(IllegalStateException("Chưa hỗ trợ quét WiFi"))
     },
-    onLuuWifiBo: (String, String, String, (Boolean, String) -> Unit) -> Unit = { _, _, _, cb ->
+    onLuuWifiBo: (String, String, String, () -> Unit, (Boolean, String) -> Unit) -> Unit = { _, _, _, _, cb ->
         cb(false, "Chưa hỗ trợ lưu WiFi")
     },
-    onQuenWifiBo: (String, (Boolean, String) -> Unit) -> Unit = { _, cb ->
+    onQuenWifiBo: (String, () -> Unit, (Boolean, String) -> Unit) -> Unit = { _, _, cb ->
         cb(false, "Chưa hỗ trợ quên WiFi")
     },
     onLuuCauHinhBom: (CauHinhBomNuoc) -> Unit = {},
@@ -209,7 +209,7 @@ fun AutomationScreen(
                 AutoTabButton("Bơm nước", selectedTab == 0) { selectedTab = 0 }
                 AutoTabButton("Bảo vệ", selectedTab == 1) { selectedTab = 1 }
                 AutoTabButton("Nhật ký", selectedTab == 2) { selectedTab = 2 }
-                AutoTabButton("Mạng bo", selectedTab == 3) { selectedTab = 3 }
+                AutoTabButton("WiFi & Mạng", selectedTab == 3) { selectedTab = 3 }
                 AutoTabButton("Bo ESP32", selectedTab == 4) { selectedTab = 4 }
             }
 
@@ -311,15 +311,21 @@ fun AutomationScreen(
                     onMoCauHinh = {
                         onYeuCauPinAdmin("Cấu hình kết nối bo bơm nước") { showConfigDialog = true }
                     },
-                    onQuetWifiBo = onQuetWifiBo,
-                    onLuuWifiBo = { ssid, pass, otaPw, cb ->
-                        onYeuCauPinAdmin("Đổi WiFi cho bo ESP32") {
-                            onLuuWifiBo(ssid, pass, otaPw, cb)
+                    onDatEspHostNhanh = { host ->
+                        onYeuCauPinAdmin("Cập nhật địa chỉ LAN bo bơm nước") {
+                            onLuuCauHinhBom(cauHinhBom.copy(espHost = host, uuTienLan = true))
+                            onNotice("Đang kết nối LAN tới $host…")
                         }
                     },
-                    onQuenWifiBo = { otaPw, cb ->
+                    onQuetWifiBo = onQuetWifiBo,
+                    onLuuWifiBo = { ssid, pass, otaPw, onStart, cb ->
+                        onYeuCauPinAdmin("Đổi WiFi cho bo ESP32") {
+                            onLuuWifiBo(ssid, pass, otaPw, onStart, cb)
+                        }
+                    },
+                    onQuenWifiBo = { otaPw, onStart, cb ->
                         onYeuCauPinAdmin("Quên WiFi đã lưu trên bo ESP32") {
-                            onQuenWifiBo(otaPw, cb)
+                            onQuenWifiBo(otaPw, onStart, cb)
                         }
                     },
                     onNotice = onNotice,
@@ -1706,9 +1712,10 @@ private fun TabMangBo(
     lanKhaDung: Boolean,
     cauHinhBom: CauHinhBomNuoc,
     onMoCauHinh: () -> Unit,
+    onDatEspHostNhanh: (String) -> Unit,
     onQuetWifiBo: suspend ((String) -> Unit) -> Result<List<MangWifiQuet>>,
-    onLuuWifiBo: (String, String, String, (Boolean, String) -> Unit) -> Unit,
-    onQuenWifiBo: (String, (Boolean, String) -> Unit) -> Unit,
+    onLuuWifiBo: (String, String, String, () -> Unit, (Boolean, String) -> Unit) -> Unit,
+    onQuenWifiBo: (String, () -> Unit, (Boolean, String) -> Unit) -> Unit,
     onNotice: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -1719,6 +1726,11 @@ private fun TabMangBo(
     var wifiPass by remember { mutableStateOf("") }
     var otaPw by remember(cauHinhBom.otaPassword) { mutableStateOf(cauHinhBom.otaPassword) }
     var saving by remember { mutableStateOf(false) }
+    var wifiActionMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val bomIpHienTai = bomNuoc?.ip?.trim()?.takeIf { it.isNotBlank() && it != "0.0.0.0" }
+    var quickHost by remember(cauHinhBom.espHost, bomIpHienTai) {
+        mutableStateOf(cauHinhBom.espHost.ifBlank { bomIpHienTai.orEmpty() })
+    }
 
     Row(
         Modifier.fillMaxSize(),
@@ -1768,7 +1780,7 @@ private fun TabMangBo(
                 if (bomNuoc?.cheDoPhatSongAp == true) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Bo không vào được WiFi nhà nên đang tự phát sóng tên MySmartHome. Nối máy tính bảng vào mạng đó rồi mở http://192.168.4.1 để cấu hình lại.",
+                        "Bo không vào được WiFi nhà nên đang tự phát sóng tên MySmartHome. Nối máy tính bảng vào mạng đó rồi kết nối LAN tới 192.168.4.1 ngay bên dưới để đổi WiFi.",
                         style = SHType.Caption,
                         color = SH.Amber,
                     )
@@ -1780,19 +1792,55 @@ private fun TabMangBo(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconBadge(Icons.Filled.WifiOff, SH.Amber, size = 26.dp, iconSize = 15.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Không đổi được WiFi lúc này", style = SHType.CardTitle, color = SH.Text)
+                        Text("Cần kết nối LAN tới bo để đổi WiFi", style = SHType.CardTitle, color = SH.Text)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Việc quét và lưu WiFi chỉ làm được khi máy tính bảng ở cùng mạng LAN với bo. Firmware cố ý không cho đổi WiFi qua MQTT vì lý do an toàn.",
+                        "Quét và lưu WiFi mới đi trực tiếp qua HTTP LAN (firmware không cho đổi WiFi qua MQTT vì lý do an toàn). Chọn nhanh địa chỉ bo bên dưới rồi bấm Kết nối LAN:",
                         style = SHType.Caption,
                         color = SH.TextDim,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (bomIpHienTai != null) {
+                            AutoTabButton("IP bo: $bomIpHienTai", quickHost.trim() == bomIpHienTai) {
+                                quickHost = bomIpHienTai
+                            }
+                        }
+                        AutoTabButton("bomnuoc.local", quickHost.trim() == "bomnuoc.local") {
+                            quickHost = "bomnuoc.local"
+                        }
+                        AutoTabButton("192.168.4.1 (AP)", quickHost.trim() == "192.168.4.1") {
+                            quickHost = "192.168.4.1"
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Vào cấu hình kết nối, điền địa chỉ IP của bo trong mạng nhà rồi thử lại khi ở cùng mạng.",
-                        style = SHType.Caption,
-                        color = SH.TextOff,
+                    ONhapDialog(
+                        label = "Địa chỉ LAN bo ESP32",
+                        value = quickHost,
+                        onChange = { quickHost = it },
+                        hint = "vd: 192.168.1.120, bomnuoc.local hoặc 192.168.4.1",
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    NutHanhDongBom(
+                        text = "Kết nối LAN tới địa chỉ này",
+                        icon = Icons.Filled.Lan,
+                        color = SH.Blue,
+                        onClick = {
+                            val h = quickHost.trim()
+                            if (h.isBlank()) {
+                                onNotice("Nhập địa chỉ IP hoặc tên mDNS của bo ESP32.")
+                            } else {
+                                onDatEspHostNhanh(h)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 38.dp,
                     )
                 }
             }
@@ -1920,6 +1968,7 @@ private fun TabMangBo(
                         detail = if (lanKhaDung) "Bấm Quét mạng để dò WiFi 2.4GHz" else "Cần kết nối LAN trực tiếp với bo",
                     )
                 } else {
+                    val currentSsid = bomNuoc?.ssid?.trim().orEmpty()
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -1929,15 +1978,20 @@ private fun TabMangBo(
                     ) {
                         nets.forEach { n ->
                             val selected = selectedSsid == n.ssid
+                            val isCurrent = currentSsid.isNotBlank() && n.ssid == currentSsid
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(40.dp)
+                                    .height(42.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (selected) SH.Blue else SH.Card2)
-                                    .clickable { selectedSsid = n.ssid }
+                                    .clickable {
+                                        selectedSsid = n.ssid
+                                        wifiActionMsg = null
+                                    }
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     n.ssid,
@@ -1947,8 +2001,14 @@ private fun TabMangBo(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (isCurrent) {
+                                    StatusPill(
+                                        "Đang dùng",
+                                        if (selected) Color.White else SH.Green,
+                                    )
+                                }
                                 Text(
-                                    "${n.rssi} dBm",
+                                    "${rssiNhanBom(n.rssi)} · ${n.rssi} dBm",
                                     style = SHType.Caption,
                                     color = if (selected) Color.White else SH.TextDim,
                                 )
@@ -1967,7 +2027,7 @@ private fun TabMangBo(
                 Spacer(Modifier.height(6.dp))
 
                 ONhapDialog("Tên WiFi (SSID)", selectedSsid, { selectedSsid = it }, "Chọn ở danh sách trên hoặc nhập tay")
-                ONhapMatKhauBom("Mật khẩu WiFi", wifiPass) { wifiPass = it }
+                ONhapMatKhauBom("Mật khẩu WiFi (để trống nếu mạng mở)", wifiPass) { wifiPass = it }
                 ONhapMatKhauBom("Mật khẩu cập nhật của bo (OTA)", otaPw) { otaPw = it }
 
                 Spacer(Modifier.height(6.dp))
@@ -1980,16 +2040,28 @@ private fun TabMangBo(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NutHanhDongBom(
-                        text = "Lưu và kết nối",
+                        text = if (saving) "Đang gửi…" else "Lưu và kết nối",
                         icon = Icons.Filled.Save,
                         color = SH.Green,
                         onClick = {
                             val ssid = selectedSsid.trim()
                             when {
                                 ssid.isBlank() -> onNotice("Chưa chọn hoặc chưa nhập tên WiFi (SSID).")
-                                otaPw.isBlank() -> onNotice("Chưa nhập mật khẩu cập nhật của bo.")
+                                otaPw.isBlank() && cauHinhBom.otaPassword.isBlank() ->
+                                    onNotice("Chưa nhập mật khẩu cập nhật của bo (OTA).")
                                 else -> {
-                                    onLuuWifiBo(ssid, wifiPass, otaPw) { _, _ -> saving = false }
+                                    onLuuWifiBo(
+                                        ssid,
+                                        wifiPass,
+                                        otaPw.trim(),
+                                        {
+                                            saving = true
+                                            wifiActionMsg = null
+                                        },
+                                    ) { ok, msg ->
+                                        saving = false
+                                        wifiActionMsg = ok to msg
+                                    }
                                 }
                             }
                         },
@@ -2003,15 +2075,33 @@ private fun TabMangBo(
                         icon = Icons.Filled.DeleteForever,
                         color = SH.Red,
                         onClick = {
-                            if (otaPw.isBlank()) {
-                                onNotice("Chưa nhập mật khẩu cập nhật của bo.")
+                            if (otaPw.isBlank() && cauHinhBom.otaPassword.isBlank()) {
+                                onNotice("Chưa nhập mật khẩu cập nhật của bo (OTA).")
                             } else {
-                                onQuenWifiBo(otaPw) { _, _ -> saving = false }
+                                onQuenWifiBo(
+                                    otaPw.trim(),
+                                    {
+                                        saving = true
+                                        wifiActionMsg = null
+                                    },
+                                ) { ok, msg ->
+                                    saving = false
+                                    wifiActionMsg = ok to msg
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f),
                         enabled = lanKhaDung && !saving,
                         height = 40.dp,
+                    )
+                }
+
+                wifiActionMsg?.let { (ok, msg) ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        msg,
+                        style = SHType.Caption,
+                        color = if (ok) SH.Green else SH.Amber,
                     )
                 }
             }

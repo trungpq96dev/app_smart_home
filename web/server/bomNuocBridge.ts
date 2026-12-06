@@ -664,6 +664,18 @@ export class BomNuocBridge {
     }
   }
 
+  private formatWifiError(raw: string | undefined, fallback: string): string {
+    const clean = (raw ?? '').trim();
+    if (!clean) return fallback;
+    if (clean.toLowerCase() === 'sai mat khau cap nhat') {
+      return 'Sai mật khẩu cập nhật của bo (OTA).';
+    }
+    if (clean.toLowerCase() === 'chua chon mang wifi') {
+      return 'Chưa chọn mạng WiFi (SSID).';
+    }
+    return clean;
+  }
+
   async saveWifi(ssid: string, pass: string, otaPassword?: string): Promise<BomWifiActionRes> {
     if (!hasLanConfig(this.config)) {
       return { ok: false, message: 'Chưa khai báo địa chỉ bo trong mạng LAN.' };
@@ -682,22 +694,25 @@ export class BomNuocBridge {
       const q = new URLSearchParams({ ssid: cleanSsid, pass, pw }).toString();
       const res = await this.withHttpLock(async () => {
         try {
-          const text = await this.httpGetText(`/api/wifi?${q}`, 6000);
-          return { ok: true as const, data: parseKetQuaOkBo(text) };
+          const { status, text } = await this.httpGetRaw(`/api/wifi?${q}`, 6000);
+          return { reached: true as const, status, data: parseKetQuaOkBo(text) };
         } catch {
-          return { ok: false as const, data: null };
+          return { reached: false as const, status: 0, data: null };
         }
       });
-      if (res.ok && res.data?.ok === 1) {
+      if (res.reached && res.status >= 200 && res.status < 300 && res.data?.ok === 1) {
         return {
           ok: true,
           message: `Đã lưu "${cleanSsid}". Bo đang khởi động lại (mất kết nối ~15 giây).`,
         };
       }
-      if (res.ok) {
+      if (res.reached) {
         return {
           ok: false,
-          message: res.data?.msg || 'Bo không nhận lệnh lưu WiFi (kiểm tra mật khẩu cập nhật).',
+          message: this.formatWifiError(
+            res.data?.msg,
+            `Bo không nhận lệnh lưu WiFi (HTTP ${res.status || '?'} — kiểm tra mật khẩu cập nhật).`,
+          ),
         };
       }
       return {
@@ -725,21 +740,27 @@ export class BomNuocBridge {
       const q = new URLSearchParams({ forget: '1', pw }).toString();
       const res = await this.withHttpLock(async () => {
         try {
-          const text = await this.httpGetText(`/api/wifi?${q}`, 6000);
-          return parseKetQuaOkBo(text);
+          const { status, text } = await this.httpGetRaw(`/api/wifi?${q}`, 6000);
+          return { reached: true as const, status, data: parseKetQuaOkBo(text) };
         } catch {
-          return null;
+          return { reached: false as const, status: 0, data: null };
         }
       });
-      if (res?.ok === 1) {
+      if (res.reached && res.status >= 200 && res.status < 300 && res.data?.ok === 1) {
         return {
           ok: true,
           message: 'Đã quên WiFi. Bo khởi động lại và sẽ dùng mạng ghi trong firmware hoặc tự phát AP.',
         };
       }
+      if (res.reached) {
+        return {
+          ok: false,
+          message: this.formatWifiError(res.data?.msg, 'Bo không nhận lệnh quên WiFi.'),
+        };
+      }
       return {
         ok: false,
-        message: res?.msg || 'Bo không nhận lệnh quên WiFi.',
+        message: 'Không nhận được xác nhận từ bo. Có thể bo đã nhận lệnh quên WiFi và đang khởi động lại — chờ khoảng 15 giây.',
       };
     } finally {
       if (gen === this.generation) {
@@ -767,15 +788,21 @@ export class BomNuocBridge {
     return `http://${this.config.espHost.trim()}${apiPath}`;
   }
 
-  private async httpGetText(apiPath: string, timeoutMs: number): Promise<string> {
+  private async httpGetRaw(apiPath: string, timeoutMs: number): Promise<{ status: number; text: string }> {
     const resp = await this.fetchFn(this.lanUrl(apiPath), {
       method: 'GET',
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    return { status: resp.status, text };
+  }
+
+  private async httpGetText(apiPath: string, timeoutMs: number): Promise<string> {
+    const { status, text } = await this.httpGetRaw(apiPath, timeoutMs);
+    if (status < 200 || status >= 300) {
+      throw new Error(`HTTP ${status}`);
     }
-    return resp.text();
+    return text;
   }
 
   private async probeLanOnce(gen: number): Promise<boolean> {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -21,6 +22,7 @@ import vn.smarthome.data.bomnuoc.CauHinhBomNuoc
 import vn.smarthome.data.bomnuoc.ChanIo
 import vn.smarthome.data.bomnuoc.KenhBomNuoc
 import vn.smarthome.data.bomnuoc.LuongNuocThang
+import vn.smarthome.data.bomnuoc.MangWifiQuet
 import vn.smarthome.data.bomnuoc.MucNhatKy
 import vn.smarthome.data.bomnuoc.NhomNhatKy
 import vn.smarthome.data.bomnuoc.SuKienBom
@@ -205,5 +207,57 @@ class AutomationOfflineTest {
 
         assertEquals("on", lastMode)
         assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun tab_wifi_bo_cho_quet_va_chon_mang_moi_khi_co_lan() {
+        var savedSsid: String? = null
+        var savedOta: String? = null
+
+        rule.setContent {
+            SmartHomeTheme {
+                AutomationScreen(
+                    onBack = {},
+                    onNotice = {},
+                    bomNuoc = mauState(locked = 0, fault = "").copy(
+                        ssid = "WiFi_Cu",
+                        ip = "192.168.1.120",
+                        rssi = -60,
+                    ),
+                    ketNoiBom = TrangThaiKetNoiBom.TrucTiep(KenhBomNuoc.LAN, 0),
+                    kenhBom = KenhBomNuoc.LAN,
+                    lanBomKhaDung = true,
+                    cauHinhBom = CauHinhBomNuoc(espHost = "192.168.1.120", otaPassword = "ota123"),
+                    initialTab = 3,
+                    onQuetWifiBo = {
+                        Result.success(
+                            listOf(
+                                MangWifiQuet("WiFi_Cu", -60),
+                                MangWifiQuet("WiFi_Moi_2.4G", -52),
+                            )
+                        )
+                    },
+                    onLuuWifiBo = { ssid, _, otaPw, onStart, onDone ->
+                        onStart()
+                        savedSsid = ssid
+                        savedOta = otaPw
+                        onDone(true, "Đã lưu \"$ssid\".")
+                    },
+                )
+            }
+        }
+
+        rule.onNodeWithText("Quét mạng xung quanh").assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("WiFi_Moi_2.4G").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Lưu và kết nối").performScrollTo().assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        assertEquals("WiFi_Moi_2.4G", savedSsid)
+        assertEquals("ota123", savedOta)
+        rule.onNodeWithText("Đã lưu \"WiFi_Moi_2.4G\".").performScrollTo().assertIsDisplayed()
     }
 }

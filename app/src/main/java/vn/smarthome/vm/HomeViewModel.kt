@@ -1245,6 +1245,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun quetWifiBo(onTrangThai: (String) -> Unit): Result<List<MangWifiQuet>> =
         quanLyBom.quetWifi(onTrangThai)
 
+    private fun dinhDangLoiWifiBo(raw: String?, macDinh: String): String {
+        val clean = raw?.trim().orEmpty()
+        return when {
+            clean.isBlank() -> macDinh
+            clean.equals("Sai mat khau cap nhat", ignoreCase = true) ->
+                "Sai mật khẩu cập nhật của bo (OTA)."
+            clean.equals("Chua chon mang WiFi", ignoreCase = true) ->
+                "Chưa chọn mạng WiFi (SSID)."
+            else -> clean
+        }
+    }
+
     fun luuWifiBo(
         ssid: String,
         pass: String,
@@ -1262,7 +1274,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     onDone(true, msg)
                 }
                 r.isSuccess -> {
-                    val msg = okRes?.msg?.ifBlank { null } ?: "Bo không nhận lệnh lưu WiFi (kiểm tra mật khẩu cập nhật)."
+                    val msg = dinhDangLoiWifiBo(
+                        okRes?.msg,
+                        "Bo không nhận lệnh lưu WiFi (kiểm tra mật khẩu cập nhật).",
+                    )
                     _thongBao.tryEmit(msg)
                     onDone(false, msg)
                 }
@@ -1288,7 +1303,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 _thongBao.tryEmit(msg)
                 onDone(true, msg)
             } else {
-                val msg = okRes?.msg?.ifBlank { null } ?: "Bo không nhận lệnh quên WiFi."
+                val msg = dinhDangLoiWifiBo(okRes?.msg, "Bo không nhận lệnh quên WiFi.")
                 _thongBao.tryEmit(msg)
                 onDone(false, msg)
             }

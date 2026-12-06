@@ -782,21 +782,27 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         onXoaLichSuNuocTrenBo = vm::xoaLichSuNuocTrenBo,
                         onXoaNhatKyBomCucBo = vm::xoaNhatKyBomCucBo,
                         onQuetWifiBo = vm::quetWifiBo,
-                        onLuuWifiBo = { ssid, pass, otaPw, onDone ->
+                        onLuuWifiBo = { ssid, pass, otaPw, onStart, onDone ->
                             yeuCauXacNhan(
                                 "Lưu WiFi \"$ssid\" vào bo ESP32?",
                                 "Bo sẽ khởi động lại ngay sau khi lưu (mất kết nối khoảng 15 giây).",
                                 "Lưu & Khởi động lại",
                                 true,
-                            ) { vm.luuWifiBo(ssid, pass, otaPw, onDone) }
+                            ) {
+                                onStart()
+                                vm.luuWifiBo(ssid, pass, otaPw, onDone)
+                            }
                         },
-                        onQuenWifiBo = { otaPw, onDone ->
+                        onQuenWifiBo = { otaPw, onStart, onDone ->
                             yeuCauXacNhan(
                                 "Quên WiFi đã lưu trên bo ESP32?",
                                 "Bo sẽ khởi động lại và dùng mạng mặc định trong firmware hoặc tự phát AP MySmartHome.",
                                 "Quên WiFi",
                                 true,
-                            ) { vm.quenWifiBo(otaPw, onDone) }
+                            ) {
+                                onStart()
+                                vm.quenWifiBo(otaPw, onDone)
+                            }
                         },
                         onLuuCauHinhBom = vm::luuCauHinhBomNuoc,
                         onYeuCauPinAdmin = yeuCauPinAdmin,

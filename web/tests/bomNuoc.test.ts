@@ -286,6 +286,11 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
       }
       if (u.pathname === '/api/wifi') {
         savedWifiQuery = u.search;
+        if (u.searchParams.get('pw') !== 'ota-secret') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: 0, msg: 'Sai mat khau cap nhat' }));
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: 1, msg: 'ok' }));
         return;
@@ -413,6 +418,15 @@ describe('BomNuocBridge HTTP LAN + CommandBus + WS', () => {
       expect(saveWifiRes.ok).toBe(true);
       expect(savedWifiQuery).toContain('ssid=Nha_2.4G');
       expect(savedWifiQuery).toContain('pw=ota-secret');
+
+      // Sai mat khau OTA -> bo tra HTTP 403 + JSON loi -> phai doc duoc ly do thay vi bao nham dang reboot
+      const wrongPwRes = await bridge.saveWifi('Nha_2.4G', 'wifi1234', 'sai-mat-khau');
+      expect(wrongPwRes.ok).toBe(false);
+      expect(wrongPwRes.message).toContain('Sai mật khẩu cập nhật');
+
+      const wrongForgetRes = await bridge.forgetWifi('sai-mat-khau');
+      expect(wrongForgetRes.ok).toBe(false);
+      expect(wrongForgetRes.message).toContain('Sai mật khẩu cập nhật');
 
       // Kiem tra validation helpers va parsers moi
       expect(kiemTraOled(5, 0)).toBeNull();

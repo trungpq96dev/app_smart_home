@@ -173,9 +173,7 @@ class HttpBomNuoc(
                 .addQueryParameter("pw", otaPassword)
                 .build()
             cong.withLock {
-                goiGet(url) { body ->
-                    KetQuaOkBo.tuJson(body) ?: throw IOException("JSON phản hồi không hợp lệ")
-                }
+                goiWifiApi(url)
             }
         }
 
@@ -188,11 +186,28 @@ class HttpBomNuoc(
                 .addQueryParameter("pw", otaPassword)
                 .build()
             cong.withLock {
-                goiGet(url) { body ->
-                    KetQuaOkBo.tuJson(body) ?: throw IOException("JSON phản hồi không hợp lệ")
-                }
+                goiWifiApi(url)
             }
         }
+
+    private fun goiWifiApi(url: HttpUrl): Result<KetQuaOkBo> = runCatching {
+        val req = Request.Builder().url(url).get().build()
+        okHttp.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            val parsed = KetQuaOkBo.tuJson(body)
+            if (parsed != null) {
+                if (!resp.isSuccessful && parsed.thanhCong) {
+                    KetQuaOkBo(ok = 0, msg = parsed.msg.ifBlank { "HTTP ${resp.code}" })
+                } else {
+                    parsed
+                }
+            } else if (!resp.isSuccessful) {
+                throw IOException("HTTP ${resp.code}")
+            } else {
+                throw IOException("JSON phản hồi không hợp lệ")
+            }
+        }
+    }
 
     private fun docState(): Result<BomNuocState> {
         val root = baseUrl ?: return Result.failure(IllegalStateException("địa chỉ bo không hợp lệ"))
