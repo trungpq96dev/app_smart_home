@@ -551,6 +551,9 @@ function TabBomNuoc({
                   boostPumpRunning={boostRunning}
                   cityFlowing={cityFlow}
                   tankFull={full}
+                  waterTemp={nhietNuoc}
+                  tankPumpTemp={nhietBon}
+                  boostPumpTemp={nhietAp}
                 />
               </div>
             </div>

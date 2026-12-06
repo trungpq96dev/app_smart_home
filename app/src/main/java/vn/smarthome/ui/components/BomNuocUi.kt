@@ -59,10 +59,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import vn.smarthome.data.bomnuoc.KenhBomNuoc
 import vn.smarthome.data.bomnuoc.LuongNuocThang
 import vn.smarthome.data.bomnuoc.TrangThaiKetNoiBom
@@ -76,8 +78,9 @@ import kotlin.math.sin
  * So do he thong bom nuoc ve bang Canvas theo bang mau [SH].
  *
  * Chi co van mot chieu co khi tinh (khong co van dien tu ban 5.x) va chi 1
- * phao vat ly (GPIO 25). Animation chi chay khi [anyFlow] = true de tiet kiem
- * CPU/GPU tren Tab A7 Lite va khong lam treo Robolectric khi dung yen.
+ * phao vat ly (GPIO 25). Moi bom co animation doc lap (bom len bon = tuabin
+ * 4 canh xanh duong/Cyan + bot nuoc vao bon; bom tang ap = 6 canh quay nhanh
+ * xanh la + vong song xung ap luc vang/cam) va chi chay khi bom tuong ung bat.
  */
 @Composable
 fun SoDoBonNuoc(
@@ -87,42 +90,95 @@ fun SoDoBonNuoc(
     cityFlowing: Boolean,
     tankFull: Boolean,
     modifier: Modifier = Modifier,
+    waterTemp: Double? = null,
+    tankPumpTemp: Double? = null,
+    boostPumpTemp: Double? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val transition = rememberInfiniteTransition(label = "soDoBom")
     val anyFlow = tankPumpRunning || boostPumpRunning || cityFlowing
+    val coHienThiNuoc = levelPercent != null || tankFull
 
-    val spin: Float = if (!(tankPumpRunning || boostPumpRunning)) 0f else {
+    val tankSpin: Float = if (!tankPumpRunning) 0f else {
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
-            label = "spinBom",
+            animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+            label = "spinBomBon",
         ).value
     }
 
-    val flowPhase: Float = if (!anyFlow) 0f else {
+    val tankFlowPhase: Float = if (!tankPumpRunning) 0f else {
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 28f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-            label = "flowBom",
+            animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing)),
+            label = "flowBomBon",
         ).value
     }
 
-    val wave: Float = if (levelPercent == null || !anyFlow) 0f else {
+    val tankBubblePhase: Float = if (!tankPumpRunning) 0f else {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
+            label = "bubbleBomBon",
+        ).value
+    }
+
+    val boostSpin: Float = if (!boostPumpRunning) 0f else {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing)),
+            label = "spinBomAp",
+        ).value
+    }
+
+    val boostFlowPhase: Float = if (!boostPumpRunning) 0f else {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 28f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing)),
+            label = "flowBomAp",
+        ).value
+    }
+
+    val boostPulse: Float = if (!boostPumpRunning) 0f else {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "pulseBomAp",
+        ).value
+    }
+
+    val cityFlowPhase: Float = if (!cityFlowing) 0f else {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 28f,
+            animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing)),
+            label = "flowNuocMay",
+        ).value
+    }
+
+    val wave: Float = if (!coHienThiNuoc || !anyFlow) 0f else {
         transition.animateFloat(
             initialValue = 0f,
             targetValue = (2 * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                tween(2600, easing = LinearEasing),
+                tween(2400, easing = LinearEasing),
                 RepeatMode.Restart,
             ),
             label = "waveBom",
         ).value
     }
 
-    val levelTarget = ((levelPercent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
+    val levelTarget = when {
+        levelPercent != null -> (levelPercent / 100.0).toFloat().coerceIn(0f, 1f)
+        tankFull -> 0.92f
+        else -> 0f
+    }
     val level: Float = animateFloatAsState(
         targetValue = levelTarget,
         animationSpec = tween(500),
@@ -133,14 +189,22 @@ fun SoDoBonNuoc(
         Canvas(Modifier.fillMaxSize()) {
             drawHeThongBom(
                 level = level,
-                coCamBienMuc = levelPercent != null,
+                coHienThiNuoc = coHienThiNuoc,
                 tankPumpRunning = tankPumpRunning,
                 boostPumpRunning = boostPumpRunning,
                 cityFlowing = cityFlowing,
                 tankFull = tankFull,
-                spin = spin,
-                flowPhase = flowPhase,
+                tankSpin = tankSpin,
+                tankFlowPhase = tankFlowPhase,
+                tankBubblePhase = tankBubblePhase,
+                boostSpin = boostSpin,
+                boostFlowPhase = boostFlowPhase,
+                boostPulse = boostPulse,
+                cityFlowPhase = cityFlowPhase,
                 wave = wave,
+                waterTemp = waterTemp,
+                tankPumpTemp = tankPumpTemp,
+                boostPumpTemp = boostPumpTemp,
                 measurer = measurer,
             )
         }
@@ -149,14 +213,22 @@ fun SoDoBonNuoc(
 
 private fun DrawScope.drawHeThongBom(
     level: Float,
-    coCamBienMuc: Boolean,
+    coHienThiNuoc: Boolean,
     tankPumpRunning: Boolean,
     boostPumpRunning: Boolean,
     cityFlowing: Boolean,
     tankFull: Boolean,
-    spin: Float,
-    flowPhase: Float,
+    tankSpin: Float,
+    tankFlowPhase: Float,
+    tankBubblePhase: Float,
+    boostSpin: Float,
+    boostFlowPhase: Float,
+    boostPulse: Float,
+    cityFlowPhase: Float,
     wave: Float,
+    waterTemp: Double?,
+    tankPumpTemp: Double?,
+    boostPumpTemp: Double?,
     measurer: TextMeasurer,
 ) {
     val w = size.width
@@ -167,11 +239,14 @@ private fun DrawScope.drawHeThongBom(
     val sThin = 2.dp.toPx()
     val sLeg = 2.5.dp.toPx()
 
-    val tankW = w * 0.40f
-    val tankH = h * 0.45f
-    val tankX = w * 0.46f
-    val tankY = h * 0.06f
+    val tankW = w * 0.42f
+    val tankH = h * 0.44f
+    val tankX = w * 0.45f
+    val tankY = h * 0.05f
     val tankRect = Rect(tankX, tankY, tankX + tankW, tankY + tankH)
+    val riserX = tankRect.left + tankW * 0.22f
+    val outletX = tankRect.left + tankW * 0.52f
+    val inset = 3.dp.toPx()
 
     drawRoundRect(
         color = SH.Card2,
@@ -180,26 +255,26 @@ private fun DrawScope.drawHeThongBom(
         cornerRadius = CornerRadius(rCorner, rCorner),
     )
 
-    if (coCamBienMuc && level > 0.005f) {
-        val waterH = tankH * level
-        val waterTop = tankRect.bottom - waterH
-        val inset = 3.dp.toPx()
+    // Ve muc nuoc ben trong bon (cam bien muc hoac phao bao day) + bot nuoc khi bom len bon chay
+    clipRect(
+        left = tankRect.left + inset,
+        top = tankRect.top + inset,
+        right = tankRect.right - inset,
+        bottom = tankRect.bottom - inset,
+    ) {
+        if (coHienThiNuoc && level > 0.005f) {
+            val waterH = (tankH - inset * 2) * level
+            val waterTop = tankRect.bottom - inset - waterH
 
-        clipRect(
-            left = tankRect.left + inset,
-            top = tankRect.top + inset,
-            right = tankRect.right - inset,
-            bottom = tankRect.bottom - inset,
-        ) {
             drawRect(
-                color = SH.Cyan.copy(alpha = 0.52f),
+                color = SH.Cyan.copy(alpha = 0.50f),
                 topLeft = Offset(tankRect.left + inset, waterTop),
                 size = Size((tankW - inset * 2).coerceAtLeast(0f), waterH + inset),
             )
             val path = Path().apply {
-                val amp = 2.5.dp.toPx()
+                val amp = if (tankPumpRunning || boostPumpRunning || cityFlowing) 2.5.dp.toPx() else 0.8.dp.toPx()
                 val step = 3.dp.toPx()
-                val band = 7.dp.toPx()
+                val band = 6.dp.toPx()
                 moveTo(tankRect.left + inset, waterTop)
                 var x = tankRect.left + inset
                 while (x <= tankRect.right - inset) {
@@ -212,7 +287,22 @@ private fun DrawScope.drawHeThongBom(
                 lineTo(tankRect.left + inset, waterTop + band)
                 close()
             }
-            drawPath(path, SH.Cyan.copy(alpha = 0.85f))
+            drawPath(path, SH.Cyan.copy(alpha = 0.88f))
+        }
+
+        if (tankPumpRunning) {
+            val streamH = (tankH * 0.72f).coerceAtLeast(16.dp.toPx())
+            listOf(0f, 0.33f, 0.66f).forEachIndexed { idx, offset ->
+                val p = (tankBubblePhase + offset) % 1f
+                val bx = riserX + ((idx - 1) * 4.5.dp.toPx()) * (0.4f + p * 0.6f)
+                val by = tankRect.bottom - inset - p * streamH
+                val br = (3.2f - p * 1.4f).dp.toPx()
+                drawCircle(
+                    color = Color.White.copy(alpha = (1f - p) * 0.75f),
+                    radius = br,
+                    center = Offset(bx, by),
+                )
+            }
         }
     }
 
@@ -225,27 +315,56 @@ private fun DrawScope.drawHeThongBom(
     )
 
     // Phao duy nhat (GPIO 25)
-    val floatY = tankRect.top + tankH * 0.18f
+    val floatY = tankRect.top + tankH * 0.16f
+    val floatCenter = Offset(tankRect.right - 10.dp.toPx(), floatY)
+    if (tankFull) {
+        drawCircle(
+            color = SH.Green.copy(alpha = 0.28f),
+            radius = 7.dp.toPx(),
+            center = floatCenter,
+        )
+    }
     drawCircle(
         color = if (tankFull) SH.Green else SH.TextOff,
         radius = 4.dp.toPx(),
-        center = Offset(tankRect.right - 10.dp.toPx(), floatY),
+        center = floatCenter,
+    )
+
+    // Nhiet do nuoc gan vao giua bon
+    val waterTempText = waterTemp?.let { "${String.format("%.1f", it)}°C" } ?: "--°C"
+    val waterTempColor = when {
+        waterTemp == null -> SH.TextOff
+        waterTemp >= 55.0 -> SH.Red
+        waterTemp >= 45.0 -> SH.Amber
+        else -> Color.White
+    }
+    val waterBorderColor = when {
+        waterTemp == null -> SH.Border
+        waterTemp >= 55.0 -> SH.Red
+        waterTemp >= 45.0 -> SH.Amber
+        else -> SH.Cyan.copy(alpha = 0.75f)
+    }
+    drawTempPill(
+        measurer = measurer,
+        text = waterTempText,
+        center = Offset(tankRect.center.x, tankRect.center.y),
+        textColor = waterTempColor,
+        borderColor = waterBorderColor,
     )
 
     val legTop = tankRect.bottom
-    val legBottom = h * 0.66f
+    val legBottom = h * 0.62f
     val legInset = 10.dp.toPx()
     listOf(tankRect.left + legInset, tankRect.right - legInset).forEach { x ->
         drawLine(SH.Border, Offset(x, legTop), Offset(x, legBottom), strokeWidth = sLeg)
     }
 
-    val rPump = (h * 0.10f).coerceIn(7.dp.toPx(), 18.dp.toPx())
-    val rBoost = rPump * 0.85f
+    val rPump = (h * 0.095f).coerceIn(8.dp.toPx(), 18.dp.toPx())
+    val rBoost = rPump * 0.88f
 
-    // ---- Ong tu bom len bon (dat bom len bon o ben trai) ----
+    // ---- Ong tu bom len bon (dat ben trai) ----
     val pumpCx = w * 0.17f
-    val pumpCy = h * 0.62f
-    val riserX = tankRect.left + tankW * 0.22f
+    val pumpCy = h * 0.56f
 
     drawPipe(
         points = listOf(
@@ -254,12 +373,15 @@ private fun DrawScope.drawHeThongBom(
             Offset(riserX, tankRect.bottom - 3.dp.toPx()),
         ),
         active = tankPumpRunning,
-        phase = flowPhase,
+        phase = tankFlowPhase,
+        flowColor = SH.Cyan,
+        dashOn = 7.dp.toPx(),
+        dashOff = 11.dp.toPx(),
     )
 
     // ---- Ong nuoc may vao bon (qua van mot chieu co khi) ----
-    val cityY = h * 0.27f
-    val cityValveX = w * 0.26f
+    val cityY = h * 0.25f
+    val cityValveX = w * 0.25f
     drawPipe(
         points = listOf(
             Offset(w * 0.04f, cityY),
@@ -267,14 +389,16 @@ private fun DrawScope.drawHeThongBom(
             Offset(tankRect.left + tankW * 0.62f, tankRect.top + 3.dp.toPx()),
         ),
         active = cityFlowing,
-        phase = flowPhase,
+        phase = cityFlowPhase,
+        flowColor = SH.Cyan,
+        dashOn = 7.dp.toPx(),
+        dashOff = 12.dp.toPx(),
     )
     drawCheckValve(Offset(cityValveX, cityY), cityFlowing)
 
-    // ---- Ong ra tu bom tang ap (dat duoi bon lech phai de khong de chu bom len bon) ----
-    val boostCx = w * 0.66f
-    val boostCy = h * 0.84f
-    val outletX = tankRect.left + tankW * 0.52f
+    // ---- Ong ra tu bom tang ap (xanh la + xung vang ap luc cao) ----
+    val boostCx = w * 0.63f
+    val boostCy = h * 0.79f
     drawPipe(
         points = listOf(
             Offset(outletX, tankRect.bottom),
@@ -282,23 +406,65 @@ private fun DrawScope.drawHeThongBom(
             Offset(boostCx - rBoost, boostCy),
         ),
         active = boostPumpRunning,
-        phase = flowPhase,
+        phase = boostFlowPhase,
+        flowColor = SH.Green,
+        dashOn = 9.dp.toPx(),
+        dashOff = 8.dp.toPx(),
     )
     drawPipe(
         points = listOf(
             Offset(boostCx + rBoost, boostCy),
-            Offset(w * 0.94f, boostCy),
+            Offset(w * 0.95f, boostCy),
         ),
         active = boostPumpRunning,
-        phase = flowPhase,
+        phase = boostFlowPhase,
+        flowColor = SH.Amber,
+        glowColor = SH.Green.copy(alpha = 0.40f),
+        dashOn = 10.dp.toPx(),
+        dashOff = 7.dp.toPx(),
     )
 
-    drawPump(Offset(pumpCx, pumpCy), tankPumpRunning, spin, rPump)
-    drawPump(Offset(boostCx, boostCy), boostPumpRunning, spin, rBoost)
+    // Hai may bom voi 2 hieu ung rieng biet hoan toan
+    drawTankPump(Offset(pumpCx, pumpCy), tankPumpRunning, tankSpin, rPump)
+    drawBoostPump(Offset(boostCx, boostCy), boostPumpRunning, boostSpin, boostPulse, rBoost)
 
     val gap = 5.dp.toPx()
-    drawLabel(measurer, "Bơm lên bồn", Offset(pumpCx - rPump, pumpCy + rPump + gap))
-    drawLabel(measurer, "Bơm tăng áp", Offset(boostCx + rBoost + gap, boostCy - 18.dp.toPx()))
+    drawLabel(measurer, "Bơm lên bồn", Offset(pumpCx - rPump - 4.dp.toPx(), pumpCy + rPump + gap))
+    if (tankPumpTemp != null) {
+        val tColor = when {
+            tankPumpTemp >= 65.0 -> SH.Red
+            tankPumpTemp >= 50.0 -> SH.Amber
+            else -> SH.Cyan
+        }
+        drawTempPill(
+            measurer = measurer,
+            text = "${String.format("%.1f", tankPumpTemp)}°C",
+            center = Offset(pumpCx, (pumpCy + rPump + gap + 22.dp.toPx()).coerceAtMost(h - 9.dp.toPx())),
+            textColor = tColor,
+            borderColor = tColor.copy(alpha = 0.65f),
+        )
+    }
+
+    val boostLabelX = boostCx + rBoost + gap + 2.dp.toPx()
+    drawLabel(measurer, "Bơm tăng áp", Offset(boostLabelX, boostCy - 17.dp.toPx()))
+    val boostTempText = boostPumpTemp?.let { "${String.format("%.1f", it)}°C" } ?: "--°C"
+    val boostTempColor = when {
+        boostPumpTemp == null -> SH.TextOff
+        boostPumpTemp >= 65.0 -> SH.Red
+        boostPumpTemp >= 50.0 -> SH.Amber
+        else -> SH.Orange
+    }
+    drawTempPill(
+        measurer = measurer,
+        text = boostTempText,
+        center = Offset(
+            x = (boostLabelX + 24.dp.toPx()).coerceAtMost(w - 22.dp.toPx()),
+            y = (boostCy + 13.dp.toPx()).coerceAtMost(h - 9.dp.toPx()),
+        ),
+        textColor = boostTempColor,
+        borderColor = if (boostPumpTemp == null) SH.Border else boostTempColor.copy(alpha = 0.65f),
+    )
+
     drawLabel(measurer, "Van cơ khí", Offset(cityValveX - 22.dp.toPx(), cityY - 21.dp.toPx()))
     drawLabel(measurer, "Nước máy", Offset(w * 0.02f, cityY + 9.dp.toPx()))
 }
@@ -307,6 +473,10 @@ private fun DrawScope.drawPipe(
     points: List<Offset>,
     active: Boolean,
     phase: Float,
+    flowColor: Color = SH.Cyan,
+    glowColor: Color = flowColor.copy(alpha = 0.35f),
+    dashOn: Float = 7.dp.toPx(),
+    dashOff: Float = 12.dp.toPx(),
 ) {
     if (points.size < 2) return
     val path = Path().apply {
@@ -320,14 +490,14 @@ private fun DrawScope.drawPipe(
     drawPath(path, SH.Card, style = Stroke(width = inner))
 
     if (active) {
-        drawPath(path, SH.Cyan.copy(alpha = 0.35f), style = Stroke(width = inner))
+        drawPath(path, glowColor, style = Stroke(width = inner))
         drawPath(
             path,
-            SH.Cyan,
+            flowColor,
             style = Stroke(
-                width = 2.2.dp.toPx(),
+                width = 2.3.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(
-                    floatArrayOf(7.dp.toPx(), 12.dp.toPx()),
+                    floatArrayOf(dashOn, dashOff),
                     -phase * density,
                 ),
             ),
@@ -335,35 +505,132 @@ private fun DrawScope.drawPipe(
     }
 }
 
-private fun DrawScope.drawPump(
+/** Bom len bon: tuabin 4 canh cong xanh duong/Cyan quay deu, co hao quang xanh khi chay. */
+private fun DrawScope.drawTankPump(
     center: Offset,
     running: Boolean,
     spin: Float,
     radius: Float,
 ) {
-    val body = if (running) SH.Blue else SH.Card2
-    drawCircle(body, radius, center)
+    if (running) {
+        drawCircle(SH.Cyan.copy(alpha = 0.20f), radius * 1.32f, center)
+    }
+    drawCircle(if (running) SH.Blue else SH.Card2, radius, center)
     drawCircle(
         if (running) SH.Cyan else SH.Border,
         radius,
         center,
-        style = Stroke(width = 1.6.dp.toPx()),
+        style = Stroke(width = 1.8.dp.toPx()),
     )
 
-    rotate(degrees = spin, pivot = center) {
+    val deg = if (running) spin else 0f
+    rotate(degrees = deg, pivot = center) {
         val bladeColor = if (running) Color.White else SH.TextOff
-        repeat(3) { i ->
-            rotate(degrees = i * 120f, pivot = center) {
+        repeat(4) { i ->
+            rotate(degrees = i * 90f, pivot = center) {
+                val blade = Path().apply {
+                    moveTo(center.x, center.y)
+                    quadraticTo(
+                        center.x + radius * 0.34f,
+                        center.y - radius * 0.32f,
+                        center.x + radius * 0.08f,
+                        center.y - radius * 0.68f,
+                    )
+                }
+                drawPath(blade, bladeColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+    }
+    drawCircle(if (running) SH.Cyan else SH.TextOff, radius * 0.22f, center)
+    drawCircle(if (running) Color.White else SH.Card2, radius * 0.10f, center)
+}
+
+/** Bom tang ap: 6 canh quay nhanh xanh la + vong song xung ap luc lan toa khi chay. */
+private fun DrawScope.drawBoostPump(
+    center: Offset,
+    running: Boolean,
+    spin: Float,
+    pulse: Float,
+    radius: Float,
+) {
+    if (running) {
+        val rippleR = radius * (1.05f + pulse * 0.68f)
+        drawCircle(
+            color = SH.Amber.copy(alpha = (1f - pulse) * 0.70f),
+            radius = rippleR,
+            center = center,
+            style = Stroke(width = 1.8.dp.toPx()),
+        )
+        drawCircle(SH.Green.copy(alpha = 0.22f), radius * 1.24f, center)
+    }
+    drawCircle(if (running) SH.Green else SH.Card2, radius, center)
+    drawCircle(
+        if (running) SH.Amber else SH.Border,
+        radius,
+        center,
+        style = Stroke(width = 1.8.dp.toPx()),
+    )
+
+    val deg = if (running) spin else 0f
+    rotate(degrees = deg, pivot = center) {
+        val bladeColor = if (running) Color.White else SH.TextOff
+        repeat(6) { i ->
+            rotate(degrees = i * 60f, pivot = center) {
                 drawLine(
                     bladeColor,
-                    start = center,
-                    end = Offset(center.x, center.y - radius * 0.62f),
-                    strokeWidth = 1.8.dp.toPx(),
+                    start = Offset(center.x, center.y - radius * 0.16f),
+                    end = Offset(center.x, center.y - radius * 0.66f),
+                    strokeWidth = 1.7.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
             }
         }
     }
-    drawCircle(if (running) Color.White else SH.TextOff, radius * 0.17f, center)
+    drawCircle(if (running) SH.Amber else SH.TextOff, radius * 0.20f, center)
+}
+
+private fun DrawScope.drawTempPill(
+    measurer: TextMeasurer,
+    text: String,
+    center: Offset,
+    textColor: Color,
+    borderColor: Color,
+) {
+    val layout = measurer.measure(
+        text = AnnotatedString(text),
+        style = SHType.Caption.copy(
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor,
+        ),
+    )
+    val padX = 5.dp.toPx()
+    val padY = 2.dp.toPx()
+    val pw = layout.size.width.toFloat() + padX * 2
+    val ph = layout.size.height.toFloat() + padY * 2
+    if (pw > size.width || ph > size.height) return
+
+    val left = (center.x - pw / 2f).coerceIn(0f, size.width - pw)
+    val top = (center.y - ph / 2f).coerceIn(0f, size.height - ph)
+    val cr = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+
+    drawRoundRect(
+        color = SH.Bg.copy(alpha = 0.80f),
+        topLeft = Offset(left, top),
+        size = Size(pw, ph),
+        cornerRadius = cr,
+    )
+    drawRoundRect(
+        color = borderColor,
+        topLeft = Offset(left, top),
+        size = Size(pw, ph),
+        cornerRadius = cr,
+        style = Stroke(width = 1.dp.toPx()),
+    )
+    drawText(
+        textLayoutResult = layout,
+        topLeft = Offset(left + padX, top + padY),
+    )
 }
 
 private fun DrawScope.drawCheckValve(center: Offset, flowing: Boolean) {

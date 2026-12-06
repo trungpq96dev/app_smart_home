@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import vn.smarthome.data.bomnuoc.BomNuocState
+import vn.smarthome.data.bomnuoc.CamBienNhiet
 import vn.smarthome.data.bomnuoc.CauHinhBomNuoc
 import vn.smarthome.data.bomnuoc.ChanIo
 import vn.smarthome.data.bomnuoc.KenhBomNuoc
@@ -259,5 +261,39 @@ class AutomationOfflineTest {
         assertEquals("WiFi_Moi_2.4G", savedSsid)
         assertEquals("ota123", savedOta)
         rule.onNodeWithText("Đã lưu \"WiFi_Moi_2.4G\".").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun so_do_bon_nuoc_ve_an_toan_khi_phao_day_va_tach_hieu_ung_hai_bom() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            SmartHomeTheme {
+                AutomationScreen(
+                    onBack = {},
+                    onNotice = {},
+                    bomNuoc = mauState(locked = 0, fault = "").copy(
+                        tankOn = 1,
+                        tankMode = "on",
+                        boostOn = 1,
+                        bstMode = "on",
+                        isFull = 1,
+                        lvl = -1.0,
+                        temp = 28.4,
+                        temps = listOf(
+                            CamBienNhiet("Nước bồn", 28.4),
+                            CamBienNhiet("Bơm lên bồn", 33.1),
+                            CamBienNhiet("Bơm áp", 36.8),
+                        ),
+                    ),
+                    ketNoiBom = TrangThaiKetNoiBom.TrucTiep(KenhBomNuoc.LAN, 0),
+                    kenhBom = KenhBomNuoc.LAN,
+                    cauHinhBom = CauHinhBomNuoc(espHost = "192.168.1.120"),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(250L)
+        rule.onNodeWithText("Trạng thái hệ thống").assertIsDisplayed()
+        rule.onNodeWithText("1 phao: Đã đầy").assertIsDisplayed()
+        assert(rule.onAllNodesWithText("Nhiệt độ bơm áp").fetchSemanticsNodes().isNotEmpty())
     }
 }

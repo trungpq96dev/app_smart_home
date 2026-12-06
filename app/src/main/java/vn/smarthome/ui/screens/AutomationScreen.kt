@@ -677,6 +677,9 @@ private fun TheSoDoHeThong(
                     cityFlowing = bomNuoc?.nuocMayDangChay == true,
                     tankFull = bomNuoc?.bonDay == true,
                     modifier = Modifier.fillMaxSize(),
+                    waterTemp = bomNuoc?.nhietDoNuoc,
+                    tankPumpTemp = bomNuoc?.nhietDoBomBon,
+                    boostPumpTemp = bomNuoc?.nhietDoBomAp,
                 )
             }
         }

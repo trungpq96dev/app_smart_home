@@ -13,8 +13,12 @@ import { SH, tint } from '../theme/colors.js';
 
 /**
  * Sơ đồ hệ thống bơm nước vẽ bằng SVG đáp ứng theo bảng màu SH.
- * Chỉ có 1 phao (GPIO 25) và van một chiều cơ khí (không có van điện từ bản 5.x).
- * Bổ sung hiệu ứng mặt nước gợn sóng hình sin khi có dòng chảy.
+ * - Chỉ có 1 phao (GPIO 25) và van một chiều cơ khí.
+ * - Tách riêng 2 hiệu ứng bơm khác nhau rõ rệt:
+ *   + Bơm lên bồn: tuabin 4 cánh cong xanh dương/Cyan quay đều + bọt nước sủi lên trong bồn.
+ *   + Bơm tăng áp: 6 cánh quay nhanh xanh lá + vòng sóng xung áp lực vàng/cam + ống ra áp lực cao.
+ * - Khi phao báo đầy (`tankFull`) mà chưa có cảm biến mức nước (`levelPercent === null`), vẽ mức nước đầy bồn.
+ * - Hiển thị nhiệt độ nước ở giữa bồn và nhiệt độ bơm tăng áp ngay cạnh bơm áp (+ bơm lên bồn nếu có).
  */
 export function SoDoBonNuoc({
   levelPercent,
@@ -22,32 +26,39 @@ export function SoDoBonNuoc({
   boostPumpRunning,
   cityFlowing,
   tankFull,
+  waterTemp = null,
+  tankPumpTemp = null,
+  boostPumpTemp = null,
 }: {
   levelPercent: number | null;
   tankPumpRunning: boolean;
   boostPumpRunning: boolean;
   cityFlowing: boolean;
   tankFull: boolean;
+  waterTemp?: number | null;
+  tankPumpTemp?: number | null;
+  boostPumpTemp?: number | null;
 }) {
-  const pct = levelPercent !== null ? Math.min(100, Math.max(0, levelPercent)) : null;
-  const tankX = 175;
-  const tankY = 14;
-  const tankW = 152;
-  const tankH = 98;
-  const waterH = pct !== null && pct > 0.5 ? (tankH - 6) * (pct / 100) : 0;
+  const effectivePct =
+    levelPercent !== null ? Math.min(100, Math.max(0, levelPercent)) : tankFull ? 92 : null;
+  const tankX = 172;
+  const tankY = 12;
+  const tankW = 156;
+  const tankH = 96;
+  const waterH = effectivePct !== null && effectivePct > 0.5 ? (tankH - 6) * (effectivePct / 100) : 0;
   const waterY = tankY + tankH - 3 - waterH;
   const anyFlow = tankPumpRunning || boostPumpRunning || cityFlowing;
 
   const pumpCx = 64;
-  const pumpCy = 136;
+  const pumpCy = 126;
   const rPump = 20;
 
-  const boostCx = 250;
-  const boostCy = 184;
+  const boostCx = 240;
+  const boostCy = 178;
   const rBoost = 17;
 
-  const cityY = 59;
-  const valveCx = 99;
+  const cityY = 55;
+  const valveCx = 96;
   const riserX = tankX + tankW * 0.22;
   const outletX = tankX + tankW * 0.52;
 
@@ -65,38 +76,62 @@ export function SoDoBonNuoc({
     return d;
   };
 
-  const renderPipe = (d: string, active: boolean) => (
-    <g>
-      <path d={d} fill="none" stroke={SH.Border} strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={SH.Card} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
-      {active && (
-        <>
-          <path d={d} fill="none" stroke={tint(SH.Cyan, 0.35)} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
-          <path
-            d={d}
-            fill="none"
-            stroke={SH.Cyan}
-            strokeWidth={2.2}
-            strokeDasharray="7 12"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <animate attributeName="stroke-dashoffset" from="0" to="-38" dur="0.9s" repeatCount="indefinite" />
-          </path>
-        </>
-      )}
-    </g>
-  );
+  const renderPipe = (
+    d: string,
+    active: boolean,
+    opts?: {
+      flowColor?: string;
+      glowColor?: string;
+      dashArray?: string;
+      dashOffsetTo?: number;
+      dur?: string;
+    },
+  ) => {
+    const flowColor = opts?.flowColor ?? SH.Cyan;
+    const glowColor = opts?.glowColor ?? tint(flowColor, 0.35);
+    const dashArray = opts?.dashArray ?? '7 12';
+    const dashOffsetTo = opts?.dashOffsetTo ?? -38;
+    const dur = opts?.dur ?? '0.9s';
+    return (
+      <g>
+        <path d={d} fill="none" stroke={SH.Border} strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={d} fill="none" stroke={SH.Card} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+        {active && (
+          <>
+            <path d={d} fill="none" stroke={glowColor} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d={d}
+              fill="none"
+              stroke={flowColor}
+              strokeWidth={2.3}
+              strokeDasharray={dashArray}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <animate
+                attributeName="stroke-dashoffset"
+                from="0"
+                to={String(dashOffsetTo)}
+                dur={dur}
+                repeatCount="indefinite"
+              />
+            </path>
+          </>
+        )}
+      </g>
+    );
+  };
 
-  const renderPump = (cx: number, cy: number, r: number, running: boolean) => (
+  const renderTankPump = (cx: number, cy: number, r: number, running: boolean) => (
     <g>
+      {running && <circle cx={cx} cy={cy} r={r * 1.32} fill={tint(SH.Cyan, 0.20)} />}
       <circle
         cx={cx}
         cy={cy}
         r={r}
         fill={running ? SH.Blue : SH.Card2}
         stroke={running ? SH.Cyan : SH.Border}
-        strokeWidth={1.6}
+        strokeWidth={1.8}
       />
       <g>
         {running && (
@@ -105,30 +140,123 @@ export function SoDoBonNuoc({
             type="rotate"
             from={`0 ${cx} ${cy}`}
             to={`360 ${cx} ${cy}`}
-            dur="1.1s"
+            dur="1.0s"
             repeatCount="indefinite"
           />
         )}
-        {[0, 120, 240].map((deg) => (
-          <line
+        {[0, 90, 180, 270].map((deg) => (
+          <path
             key={deg}
-            x1={cx}
-            y1={cy}
-            x2={cx}
-            y2={cy - r * 0.62}
+            d={`M ${cx} ${cy} Q ${cx + r * 0.34} ${cy - r * 0.32} ${cx + r * 0.08} ${cy - r * 0.68}`}
+            fill="none"
             stroke={running ? '#FFFFFF' : SH.TextOff}
-            strokeWidth={1.8}
+            strokeWidth={2}
             strokeLinecap="round"
             transform={`rotate(${deg} ${cx} ${cy})`}
           />
         ))}
       </g>
-      <circle cx={cx} cy={cy} r={r * 0.18} fill={running ? '#FFFFFF' : SH.TextOff} />
+      <circle cx={cx} cy={cy} r={r * 0.22} fill={running ? SH.Cyan : SH.TextOff} />
+      <circle cx={cx} cy={cy} r={r * 0.10} fill={running ? '#FFFFFF' : SH.Card2} />
     </g>
   );
 
+  const renderBoostPump = (cx: number, cy: number, r: number, running: boolean) => (
+    <g>
+      {running && (
+        <>
+          <circle cx={cx} cy={cy} r={r * 1.24} fill={tint(SH.Green, 0.22)} />
+          <circle cx={cx} cy={cy} r={r * 1.05} fill="none" stroke={SH.Amber} strokeWidth={1.8}>
+            <animate attributeName="r" from={String(r * 1.05)} to={String(r * 1.72)} dur="0.9s" repeatCount="indefinite" />
+            <animate attributeName="opacity" from="0.75" to="0" dur="0.9s" repeatCount="indefinite" />
+          </circle>
+        </>
+      )}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill={running ? SH.Green : SH.Card2}
+        stroke={running ? SH.Amber : SH.Border}
+        strokeWidth={1.8}
+      />
+      <g>
+        {running && (
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            from={`0 ${cx} ${cy}`}
+            to={`360 ${cx} ${cy}`}
+            dur="0.52s"
+            repeatCount="indefinite"
+          />
+        )}
+        {[0, 60, 120, 180, 240, 300].map((deg) => (
+          <line
+            key={deg}
+            x1={cx}
+            y1={cy - r * 0.16}
+            x2={cx}
+            y2={cy - r * 0.66}
+            stroke={running ? '#FFFFFF' : SH.TextOff}
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            transform={`rotate(${deg} ${cx} ${cy})`}
+          />
+        ))}
+      </g>
+      <circle cx={cx} cy={cy} r={r * 0.20} fill={running ? SH.Amber : SH.TextOff} />
+    </g>
+  );
+
+  const renderTempPill = (cx: number, cy: number, text: string, textColor: string, borderColor: string) => {
+    const pw = Math.max(46, text.length * 6.8 + 14);
+    const ph = 18;
+    const x = Math.min(380 - pw - 2, Math.max(2, cx - pw / 2));
+    const y = Math.min(225 - ph - 2, Math.max(2, cy - ph / 2));
+    return (
+      <g>
+        <rect
+          x={x}
+          y={y}
+          width={pw}
+          height={ph}
+          rx={6}
+          fill="rgba(14, 22, 39, 0.82)"
+          stroke={borderColor}
+          strokeWidth={1}
+        />
+        <text
+          x={x + pw / 2}
+          y={y + ph / 2 + 3.5}
+          textAnchor="middle"
+          fill={textColor}
+          fontSize="10"
+          fontWeight="700"
+          className="font-mono-num"
+        >
+          {text}
+        </text>
+      </g>
+    );
+  };
+
+  const waterTempText = waterTemp !== null ? `${waterTemp.toFixed(1)}°C` : '--°C';
+  const waterTempColor =
+    waterTemp === null ? SH.TextOff : waterTemp >= 55 ? SH.Red : waterTemp >= 45 ? SH.Amber : '#FFFFFF';
+  const waterBorderColor =
+    waterTemp === null ? SH.Border : waterTemp >= 55 ? SH.Red : waterTemp >= 45 ? SH.Amber : tint(SH.Cyan, 0.75);
+
+  const boostTempText = boostPumpTemp !== null ? `${boostPumpTemp.toFixed(1)}°C` : '--°C';
+  const boostTempColor =
+    boostPumpTemp === null ? SH.TextOff : boostPumpTemp >= 65 ? SH.Red : boostPumpTemp >= 50 ? SH.Amber : SH.Orange;
+  const boostBorderColor = boostPumpTemp === null ? SH.Border : tint(boostTempColor, 0.70);
+
+  const tankPumpTempColor =
+    tankPumpTemp === null ? SH.TextOff : tankPumpTemp >= 65 ? SH.Red : tankPumpTemp >= 50 ? SH.Amber : SH.Cyan;
+
   return (
-    <svg viewBox="0 0 380 220" className="w-full h-full max-h-[220px] select-none">
+    <svg viewBox="0 0 380 225" className="w-full h-full max-h-[225px] select-none">
       <defs>
         <clipPath id="bom-tank-clip">
           <rect x={tankX + 3} y={tankY + 3} width={tankW - 6} height={tankH - 6} rx={6} />
@@ -137,11 +265,11 @@ export function SoDoBonNuoc({
 
       {/* Thân bồn */}
       <rect x={tankX} y={tankY} width={tankW} height={tankH} rx={8} fill={SH.Card2} />
-      {waterH > 0 && (
-        <g clipPath="url(#bom-tank-clip)">
-          {anyFlow ? (
+      <g clipPath="url(#bom-tank-clip)">
+        {waterH > 0 &&
+          (anyFlow ? (
             <g>
-              <path d={buildSineSurfacePath()} fill={tint(SH.Cyan, 0.54)}>
+              <path d={buildSineSurfacePath()} fill={tint(SH.Cyan, 0.52)}>
                 <animateTransform
                   attributeName="transform"
                   type="translate"
@@ -151,12 +279,7 @@ export function SoDoBonNuoc({
                   repeatCount="indefinite"
                 />
               </path>
-              <path
-                d={buildSineSurfacePath()}
-                fill="none"
-                stroke={tint(SH.Cyan, 0.92)}
-                strokeWidth={2}
-              >
+              <path d={buildSineSurfacePath()} fill="none" stroke={tint(SH.Cyan, 0.92)} strokeWidth={2}>
                 <animateTransform
                   attributeName="transform"
                   type="translate"
@@ -174,7 +297,7 @@ export function SoDoBonNuoc({
                 y={waterY}
                 width={tankW - 6}
                 height={waterH + 3}
-                fill={tint(SH.Cyan, 0.52)}
+                fill={tint(SH.Cyan, 0.50)}
               />
               <rect
                 x={tankX + 3}
@@ -184,9 +307,46 @@ export function SoDoBonNuoc({
                 fill={tint(SH.Cyan, 0.85)}
               />
             </>
-          )}
-        </g>
-      )}
+          ))}
+
+        {/* Bọt nước sủi lên tại đầu ống đẩy khi bơm lên bồn chạy */}
+        {tankPumpRunning &&
+          [0, 1, 2].map((idx) => (
+            <circle
+              key={idx}
+              cx={riserX + (idx - 1) * 5}
+              cy={tankY + tankH - 5}
+              r={3}
+              fill="#FFFFFF"
+              opacity={0.75}
+            >
+              <animate
+                attributeName="cy"
+                from={String(tankY + tankH - 4)}
+                to={String(tankY + 22)}
+                dur="1.15s"
+                begin={`${idx * 0.38}s`}
+                repeatCount="indefinite"
+              />
+              <animate
+                attributeName="r"
+                from="3.2"
+                to="1.4"
+                dur="1.15s"
+                begin={`${idx * 0.38}s`}
+                repeatCount="indefinite"
+              />
+              <animate
+                attributeName="opacity"
+                from="0.8"
+                to="0"
+                dur="1.15s"
+                begin={`${idx * 0.38}s`}
+                repeatCount="indefinite"
+              />
+            </circle>
+          ))}
+      </g>
       <rect
         x={tankX}
         y={tankY}
@@ -199,33 +359,54 @@ export function SoDoBonNuoc({
       />
 
       {/* Phao duy nhất (GPIO 25) */}
+      {tankFull && (
+        <circle
+          cx={tankX + tankW - 11}
+          cy={tankY + tankH * 0.16}
+          r={7.5}
+          fill={tint(SH.Green, 0.28)}
+        />
+      )}
       <circle
         cx={tankX + tankW - 11}
-        cy={tankY + tankH * 0.18}
+        cy={tankY + tankH * 0.16}
         r={4.2}
         fill={tankFull ? SH.Green : SH.TextOff}
       />
 
+      {/* Nhiệt độ nước gắn vào giữa bồn */}
+      {renderTempPill(tankX + tankW / 2, tankY + tankH / 2, waterTempText, waterTempColor, waterBorderColor)}
+
       {/* Chân đế bồn */}
-      <line x1={tankX + 10} y1={tankY + tankH} x2={tankX + 10} y2={145} stroke={SH.Border} strokeWidth={2.5} />
-      <line x1={tankX + tankW - 10} y1={tankY + tankH} x2={tankX + tankW - 10} y2={145} stroke={SH.Border} strokeWidth={2.5} />
+      <line x1={tankX + 10} y1={tankY + tankH} x2={tankX + 10} y2={138} stroke={SH.Border} strokeWidth={2.5} />
+      <line x1={tankX + tankW - 10} y1={tankY + tankH} x2={tankX + tankW - 10} y2={138} stroke={SH.Border} strokeWidth={2.5} />
 
       {/* Đường ống */}
       {renderPipe(
         `M ${pumpCx + rPump} ${pumpCy} L ${riserX} ${pumpCy} L ${riserX} ${tankY + tankH - 3}`,
         tankPumpRunning,
+        { flowColor: SH.Cyan, dashArray: '7 11', dashOffsetTo: -36, dur: '0.85s' },
       )}
       {renderPipe(
         `M 16 ${cityY} L ${tankX + tankW * 0.62} ${cityY} L ${tankX + tankW * 0.62} ${tankY + 3}`,
         cityFlowing,
+        { flowColor: SH.Cyan, dashArray: '7 12', dashOffsetTo: -38, dur: '0.95s' },
       )}
       {renderPipe(
         `M ${outletX} ${tankY + tankH} L ${outletX} ${boostCy} L ${boostCx - rBoost} ${boostCy}`,
         boostPumpRunning,
+        { flowColor: SH.Green, dashArray: '9 8', dashOffsetTo: -34, dur: '0.52s' },
       )}
       {renderPipe(
-        `M ${boostCx + rBoost} ${boostCy} L 356 ${boostCy}`,
+        `M ${boostCx + rBoost} ${boostCy} L 364 ${boostCy}`,
         boostPumpRunning,
+        {
+          flowColor: SH.Amber,
+          glowColor: tint(SH.Green, 0.40),
+          dashArray: '10 7',
+          dashOffsetTo: -34,
+          dur: '0.52s',
+        },
       )}
 
       {/* Van một chiều cơ khí */}
@@ -237,17 +418,28 @@ export function SoDoBonNuoc({
         />
       </g>
 
-      {/* Hai máy bơm */}
-      {renderPump(pumpCx, pumpCy, rPump, tankPumpRunning)}
-      {renderPump(boostCx, boostCy, rBoost, boostPumpRunning)}
+      {/* Hai máy bơm với hiệu ứng riêng biệt */}
+      {renderTankPump(pumpCx, pumpCy, rPump, tankPumpRunning)}
+      {renderBoostPump(boostCx, boostCy, rBoost, boostPumpRunning)}
 
-      {/* Nhãn không chồng chéo */}
+      {/* Nhãn và nhiệt độ bơm */}
       <text x={pumpCx} y={pumpCy + rPump + 16} textAnchor="middle" fill={SH.TextDim} fontSize="10.5" fontWeight="600">
         Bơm lên bồn
       </text>
-      <text x={boostCx + rBoost + 8} y={boostCy - 4} textAnchor="start" fill={SH.TextDim} fontSize="10.5" fontWeight="600">
+      {tankPumpTemp !== null &&
+        renderTempPill(
+          pumpCx,
+          pumpCy + rPump + 32,
+          `${tankPumpTemp.toFixed(1)}°C`,
+          tankPumpTempColor,
+          tint(tankPumpTempColor, 0.70),
+        )}
+
+      <text x={boostCx + rBoost + 8} y={boostCy - 10} textAnchor="start" fill={SH.TextDim} fontSize="10.5" fontWeight="600">
         Bơm tăng áp
       </text>
+      {renderTempPill(boostCx + rBoost + 34, boostCy + 20, boostTempText, boostTempColor, boostBorderColor)}
+
       <text x={valveCx} y={cityY - 14} textAnchor="middle" fill={SH.TextDim} fontSize="10" fontWeight="600">
         Van cơ khí
       </text>
