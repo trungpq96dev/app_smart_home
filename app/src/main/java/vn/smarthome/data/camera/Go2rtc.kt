@@ -93,9 +93,9 @@ object Go2rtc {
     fun dienGiaiLoi(e: Throwable?): String = when {
         e == null -> "Lỗi không rõ"
         e is UnknownHostException ->
-            "Không tìm thấy máy chạy go2rtc. Sai địa chỉ, hoặc máy tính bảng đang ở mạng Wi-Fi khác."
+            "Không tìm thấy máy chạy go2rtc. Kiểm tra địa chỉ, Wi-Fi cùng mạng, hoặc bật Tailscale nếu đang dùng 4G."
         e is SocketTimeoutException ->
-            "Máy chạy go2rtc không trả lời. Thường là tường lửa Windows chặn cổng, hoặc go2rtc đã tắt."
+            "Máy chạy go2rtc không trả lời. Nếu đang dùng 4G hãy bật Tailscale; nếu ở nhà hãy kiểm tra go2rtc hoặc tường lửa."
         e is ConnectException ->
             "Máy có đó nhưng từ chối cổng này. Kiểm tra go2rtc còn chạy không và cổng có đúng không."
         else -> e.message ?: e.javaClass.simpleName

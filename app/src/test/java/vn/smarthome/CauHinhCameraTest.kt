@@ -94,4 +94,20 @@ class CauHinhCameraTest {
             CauHinhCamera(host = "192.168.0.105").urlDanhSach(),
         )
     }
+
+    @Test
+    fun `chuyen doi luong HD va SD theo cau hinh uuTienHd`() {
+        val ds = listOf("cua_chinh", "cua_chinh_sd", "san_truoc")
+
+        val macDinhSd = CauHinhCamera(host = "192.168.1.50", uuTienHd = false)
+        assertTrue(macDinhSd.coCapHdSd("cua_chinh", ds))
+        assertFalse(macDinhSd.coCapHdSd("san_truoc", ds))
+        assertEquals("cua_chinh_sd", macDinhSd.tenLuongWebView("cua_chinh", ds))
+        assertEquals("san_truoc", macDinhSd.tenLuongWebView("san_truoc", ds))
+
+        val cheDoHd = CauHinhCamera(host = "192.168.1.50", uuTienHd = true)
+        assertEquals("cua_chinh", cheDoHd.tenLuongWebView("cua_chinh", ds))
+        assertEquals("cua_chinh", cheDoHd.tenLuongWebView("cua_chinh_sd", ds))
+        assertEquals("san_truoc", cheDoHd.tenLuongWebView("san_truoc", ds))
+    }
 }

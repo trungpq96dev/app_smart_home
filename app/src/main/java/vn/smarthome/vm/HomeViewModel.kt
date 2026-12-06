@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -753,7 +754,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // collectLatest: doi cau hinh giua chung thi bo lan do dang chay,
         // khong de ket qua cu ve sau de len ket qua moi.
         viewModelScope.launch {
-            storeCam.cauHinh.distinctUntilChanged().collectLatest { c -> doCamera(c) }
+            storeCam.cauHinh
+                .distinctUntilChangedBy { it.copy(uuTienHd = false) }
+                .collectLatest { c -> doCamera(c) }
         }
         // Theo dia diem da chon: doi noi thi collectLatest bo vong lap cu, ha the
         // ve "Dang tai" (so cu la cua noi khac, khong con dung) roi lap lai tu dau.
@@ -954,6 +957,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun luuCauHinhCamera(c: CauHinhCamera) {
         viewModelScope.launch { storeCam.luu(c) }
+    }
+
+    /** Chuyen nhanh chat luong luong truc tiep HD (net cao cho dien thoai/4G) <-> SD (nhe RAM). */
+    fun datUuTienHdCamera(uuTienHd: Boolean) {
+        val hienTai = cauHinhCamera.value
+        if (hienTai.uuTienHd == uuTienHd) return
+        viewModelScope.launch { storeCam.luu(hienTai.copy(uuTienHd = uuTienHd)) }
+        _thongBao.tryEmit(
+            if (uuTienHd) "Đã chuyển camera sang chế độ HD (nét cao)."
+            else "Đã chuyển camera sang chế độ SD (nhẹ băng thông)."
+        )
     }
 
     /** Hoi lai go2rtc - dung khi vua bat go2rtc len hoac vua them luong. */

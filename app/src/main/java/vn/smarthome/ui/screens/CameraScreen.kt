@@ -153,12 +153,14 @@ fun CameraScreen(
     onDatRiengTu: (Boolean) -> Unit = {},
     onDatCheDoNha: (String) -> Unit = {},
     onDocThuChao: (String) -> Unit = {},
+    onDatUuTienHd: (Boolean) -> Unit = {},
     onYeuCauPinAdmin: (String, () -> Unit) -> Unit = { _, fn -> fn() },
 ) {
     val cam = state.cameras.getOrNull(state.selectedCamera) ?: state.cameras.firstOrNull()
     val stamp = rememberCameraStamp()
     val luongThat = cam?.luong?.takeIf { cauHinhCamera.dayDu() }
     val luongWebView = luongThat?.let { cauHinhCamera.tenLuongWebView(it, danhSachLuongGo2rtc) }
+    val coCapHdSd = luongThat != null && cauHinhCamera.coCapHdSd(luongThat, danhSachLuongGo2rtc)
 
     var lanTai by remember { mutableIntStateOf(0) }
     var cheDo by rememberSaveable { mutableStateOf(CheDoManCam.TRUC_TIEP) }
@@ -279,6 +281,7 @@ fun CameraScreen(
                     cam = cam,
                     luongThat = luongThat,
                     luongWebView = luongWebView,
+                    coCapHdSd = coCapHdSd,
                     cauHinhCamera = cauHinhCamera,
                     trangThaiCam = trangThaiCam,
                     cameraRecorder = cameraRecorder,
@@ -296,6 +299,7 @@ fun CameraScreen(
                         else onNotice(CHUA_NOI)
                     },
                     onDaoRiengTu = { onDatRiengTu(!cameraRecorder.privacyMode) },
+                    onDaoHdSd = { onDatUuTienHd(!cauHinhCamera.uuTienHd) },
                     onTaiLai = { lanTai++ },
                     onChupAnh = {
                         if (luongThat != null) onChupAnh(luongThat)
@@ -365,6 +369,7 @@ private fun KhungCheDoTrucTiep(
     cam: CameraFeed?,
     luongThat: String?,
     luongWebView: String?,
+    coCapHdSd: Boolean,
     cauHinhCamera: CauHinhCamera,
     trangThaiCam: TrangThaiCam,
     cameraRecorder: CameraRecorderState,
@@ -376,6 +381,7 @@ private fun KhungCheDoTrucTiep(
     onPtzMove: (String) -> Unit,
     onPtzPreset: (String) -> Unit,
     onDaoRiengTu: () -> Unit,
+    onDaoHdSd: () -> Unit,
     onTaiLai: () -> Unit,
     onChupAnh: () -> Unit,
     onDaoCanhNguoi: () -> Unit,
@@ -468,9 +474,14 @@ private fun KhungCheDoTrucTiep(
                                     .clip(RoundedCornerShape(Dim.CardRadius)),
                             )
                         }
+                        val dangXemHd = !luongWebView.endsWith("_sd")
                         val phuText = buildString {
                             append("go2rtc · ").append(cauHinhCamera.host)
-                            if (luongWebView != luongThat) append(" · SD")
+                            if (coCapHdSd) {
+                                append(if (dangXemHd) " · HD" else " · SD")
+                            } else if (luongWebView != luongThat) {
+                                append(" · SD")
+                            }
                             if (cameraRecorder.camDangGhi(luongThat)) {
                                 append(" · Đang ghi 24/24")
                             }
@@ -483,6 +494,9 @@ private fun KhungCheDoTrucTiep(
                             suKienGanNhat = cameraRecorder.nguoiGanNhat
                                 ?.takeIf { it.camera == luongThat }
                                 ?.let { "Người gần nhất: ${it.thoiGian.takeLast(8)}" },
+                            hienNutHdSd = coCapHdSd,
+                            dangXemHd = dangXemHd,
+                            onDaoHdSd = onDaoHdSd,
                         )
                     }
 
@@ -1713,9 +1727,40 @@ private fun BoxScope.PhuDe(
     stamp: String,
     trucTiep: Boolean,
     suKienGanNhat: String? = null,
+    hienNutHdSd: Boolean = false,
+    dangXemHd: Boolean = false,
+    onDaoHdSd: (() -> Unit)? = null,
 ) {
     if (trucTiep) {
-        LiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
+        Row(
+            Modifier.align(Alignment.TopStart).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LiveBadge()
+            if (hienNutHdSd && onDaoHdSd != null) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (dangXemHd) SH.Blue.copy(alpha = 0.85f) else SH.Bg.copy(alpha = 0.72f))
+                        .border(
+                            Dim.BorderWidth,
+                            if (dangXemHd) SH.Blue else SH.Border,
+                            RoundedCornerShape(6.dp),
+                        )
+                        .clickable(onClick = onDaoHdSd)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        if (dangXemHd) "HD" else "SD",
+                        style = SHType.Label,
+                        color = if (dangXemHd) Color.White else SH.Text,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
     Text(
         stamp,

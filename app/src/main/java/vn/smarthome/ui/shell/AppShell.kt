@@ -717,6 +717,7 @@ fun AppShell(vm: HomeViewModel = viewModel()) {
                         onDatRiengTu = vm::datCheDoRiengTuCamera,
                         onDatCheDoNha = vm::datCheDoNhaCamera,
                         onDocThuChao = vm::docThuGiongChao,
+                        onDatUuTienHd = vm::datUuTienHdCamera,
                         onYeuCauPinAdmin = yeuCauPinAdmin,
                     )
 

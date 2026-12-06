@@ -411,6 +411,7 @@ private fun FormCamera(
     var tls by remember(cauHinh.tls) { mutableStateOf(cauHinh.tls) }
     var taiKhoan by remember(cauHinh.taiKhoan) { mutableStateOf(cauHinh.taiKhoan) }
     var matKhau by remember(cauHinh.matKhau) { mutableStateOf(cauHinh.matKhau) }
+    var uuTienHd by remember(cauHinh.uuTienHd) { mutableStateOf(cauHinh.uuTienHd) }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Text("go2rtc — hình camera", style = SHType.CardTitle, color = SH.Text)
@@ -449,6 +450,14 @@ private fun FormCamera(
             goiY = "để trống nếu go2rtc không đặt",
             onYeuCauHienMatKhau = { hien -> onYeuCauPinAdmin("Xem mật khẩu Camera go2rtc", hien) },
         )
+        Spacer(Modifier.height(8.dp))
+        CongTac(
+            bat = uuTienHd,
+            onDoi = { uuTienHd = it },
+            ten = "Ưu tiên luồng HD (nét cao)",
+            phu = if (uuTienHd) "HD · điện thoại / 4G" else "SD · nhẹ RAM",
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         if (trangThai is TrangThaiCam.Loi) {
             Text(
@@ -469,6 +478,7 @@ private fun FormCamera(
                         tls = tls,
                         taiKhoan = taiKhoan,
                         matKhau = matKhau,
+                        uuTienHd = uuTienHd,
                     )
                 )
             },
@@ -491,11 +501,19 @@ private fun FormCamera(
         )
         Spacer(Modifier.height(10.dp))
         Ghi(
+            "Xem qua 4G (Tailscale)",
+            "Cài Tailscale trên serverubuntu (Subnet Router 192.168.1.0/24) và bật app " +
+                "Tailscale trên điện thoại. Khi ra ngoài dùng 4G, giữ nguyên địa chỉ " +
+                "192.168.1.50 và bật Ưu tiên luồng HD để xem camera WebRTC nét & nhanh " +
+                "như ở nhà.",
+        )
+        Spacer(Modifier.height(10.dp))
+        Ghi(
             "Khung hình đen?",
-            "Ba lý do hay gặp: máy tính bảng và máy chạy go2rtc không cùng một Wi-Fi; " +
-                "tường lửa Windows chưa mở cổng; hoặc go2rtc đã tắt. Địa chỉ localhost " +
-                "thì không bao giờ chạy trên máy tính bảng — phải là địa chỉ của máy đó " +
-                "trong mạng.",
+            "Ba lý do hay gặp: máy tính bảng và máy chạy go2rtc không cùng một Wi-Fi " +
+                "(hoặc chưa bật Tailscale khi dùng 4G); tường lửa chưa mở cổng; hoặc " +
+                "go2rtc đã tắt. Địa chỉ localhost thì không bao giờ chạy trên thiết bị " +
+                "khác — phải là địa chỉ của máy đó trong mạng.",
         )
     }
 }

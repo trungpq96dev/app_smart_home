@@ -29,6 +29,11 @@ data class CauHinhCamera(
     val tls: Boolean = false,
     val taiKhoan: String = "",
     val matKhau: String = "",
+    /**
+     * false (mac dinh): uu tien luong `_sd` (H.264 nhe RAM cho Tab A7 Lite / 4G yeu).
+     * true: uu tien luong chinh HD de xem net toi da tren dien thoai / Tailscale 4G.
+     */
+    val uuTienHd: Boolean = false,
 ) {
     fun dayDu(): Boolean = host.isNotBlank() && cong in 1..65535
 
@@ -148,12 +153,30 @@ data class CauHinhCamera(
         gocGhiHinh(congOverride) + "/api/cameras/rediscover"
 
     /**
-     * Chon luong phu `_sd` (H.264) cho WebView tren Tab A7 Lite neu go2rtc co khai bao song song
-     * luong chinh (HD) va luong phu (`<ten>_sd`), tranh den hinh H.265 va tiet kiem RAM.
+     * Kiem tra camera co ca luong chinh (HD) lan luong phu (`_sd`) tren go2rtc hay khong.
      */
-    fun tenLuongWebView(tenLuong: String, dsTatCaLuong: Collection<String>): String {
+    fun coCapHdSd(tenLuong: String, dsTatCaLuong: Collection<String>): Boolean {
+        val goc = tenLuong.removeSuffix("_sd")
+        val sd = "${goc}_sd"
+        return goc in dsTatCaLuong && sd in dsTatCaLuong
+    }
+
+    /**
+     * Chon luong phat cho WebView:
+     *  - Khi `chonHd == true`: uu tien luong goc HD (net cao cho dien thoai / Tailscale 4G).
+     *  - Khi `chonHd == false`: uu tien luong phu `_sd` (H.264 nhe RAM cho Tab A7 Lite / 4G yeu).
+     */
+    fun tenLuongWebView(
+        tenLuong: String,
+        dsTatCaLuong: Collection<String>,
+        chonHd: Boolean = uuTienHd,
+    ): String {
+        val goc = tenLuong.removeSuffix("_sd")
+        val sd = "${goc}_sd"
+        if (chonHd) {
+            return if (goc in dsTatCaLuong) goc else tenLuong
+        }
         if (tenLuong.endsWith("_sd")) return tenLuong
-        val sd = "${tenLuong}_sd"
         return if (sd in dsTatCaLuong) sd else tenLuong
     }
 }
@@ -177,6 +200,7 @@ class CauHinhCameraStore(private val ctx: Context) {
     private val kTls = booleanPreferencesKey("cam_tls")
     private val kTaiKhoan = stringPreferencesKey("cam_tai_khoan")
     private val kMatKhau = stringPreferencesKey("cam_mat_khau")
+    private val kUuTienHd = booleanPreferencesKey("cam_uu_tien_hd")
 
     val cauHinh: Flow<CauHinhCamera> = ctx.dsCamera.data.map { p ->
         CauHinhCamera(
@@ -186,6 +210,7 @@ class CauHinhCameraStore(private val ctx: Context) {
             tls = p[kTls] ?: false,
             taiKhoan = p[kTaiKhoan] ?: "",
             matKhau = p[kMatKhau] ?: "",
+            uuTienHd = p[kUuTienHd] ?: false,
         )
     }
 
@@ -197,6 +222,7 @@ class CauHinhCameraStore(private val ctx: Context) {
             p[kTls] = c.tls
             p[kTaiKhoan] = c.taiKhoan.trim()
             p[kMatKhau] = c.matKhau
+            p[kUuTienHd] = c.uuTienHd
         }
     }
 }
